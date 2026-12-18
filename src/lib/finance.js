@@ -52,23 +52,59 @@ export function isActive(item, idx) {
   return true
 }
 
+// Amount of ONE payout in month idx: handles "per year" amounts (e.g. annual variable ÷ 4 for quarterly),
+// expected payout % (variable pay depends on performance/sales) and an optional different first payout.
+export function payoutAmount(item, idx, { ignoreFirst = false } = {}) {
+  const f = FREQ[item.frequency] ?? 1
+  const s = parseDate(item.startDate)
+  if (!ignoreFirst && s && idx === monthIdx(s) && item.firstPayoutAmount !== '' && item.firstPayoutAmount != null && num(item.firstPayoutAmount))
+    return num(item.firstPayoutAmount)
+  let amt = grownAmount(item, idx)
+  if (item.amountBasis === 'Per year' && f > 0) amt = amt / (12 / f)
+  if (item.expectedPercent !== '' && item.expectedPercent != null && !isNaN(parseFloat(item.expectedPercent)))
+    amt = (amt * num(item.expectedPercent)) / 100
+  return amt
+}
+
 // Actual cash amount that hits in month idx
 export function recurringInMonth(item, idx, todayIdx) {
   if (!isActive(item, idx)) return 0
   const f = FREQ[item.frequency] ?? 1
   const s = parseDate(item.startDate)
   const sIdx = s ? monthIdx(s) : todayIdx
-  if (f === 0) return idx === sIdx ? num(item.amount) : 0
+  if (f === 0) return idx === sIdx ? payoutAmount(item, idx) : 0
   if (mod(idx - sIdx, f) !== 0) return 0
-  return grownAmount(item, idx)
+  return payoutAmount(item, idx)
 }
 
-// Normalised per-month value (yearly ÷ 12 etc.)
+// Normalised per-month value (quarterly ÷ 3, yearly ÷ 12 …) — an average, not the cash of a given month
 export function monthlyEquivalent(item, idx) {
   if (!isActive(item, idx)) return 0
   const f = FREQ[item.frequency] ?? 1
   if (f === 0) return 0
-  return grownAmount(item, idx) / f
+  return payoutAmount(item, idx, { ignoreFirst: true }) / f
+}
+
+// Day of month an item is paid; 31 (or anything past month end) = last day of that month
+export function payDayIn(dayVal, year, month) {
+  const d = num(dayVal)
+  if (!d) return null
+  return Math.min(d, daysInMonth(year, month))
+}
+
+// Next date money is actually credited/paid for a recurring item
+export function nextCredit(item, dayKey = 'payDay', today = new Date()) {
+  const t = monthIdx(today)
+  for (let idx = t; idx < t + 37; idx++) {
+    const amt = recurringInMonth(item, idx, t)
+    if (!amt) continue
+    const y = Math.floor(idx / 12)
+    const m = idx % 12
+    const day = payDayIn(item[dayKey], y, m)
+    if (idx === t && day && day < today.getDate()) continue
+    return { date: new Date(y, m, day || 1), amount: amt, dayKnown: !!day }
+  }
+  return null
 }
 
 // Next change (increment) date & amount for display
@@ -82,7 +118,8 @@ export function nextChange(item, today = new Date()) {
   const idx = monthIdx(s) + steps * every
   const e = parseDate(item.endDate)
   if (e && idx > monthIdx(e)) return null
-  return { date: idxToDate(idx), amount: grownAmount(item, idx) }
+  const dt = idxToDate(idx)
+  return { date: new Date(dt.getFullYear(), dt.getMonth(), Math.min(s.getDate(), daysInMonth(dt.getFullYear(), dt.getMonth()))), amount: payoutAmount(item, idx, { ignoreFirst: true }) }
 }
 
 /* ---------- Loans / EMIs ---------- */
@@ -233,13 +270,13 @@ export function thisMonth(data, today = new Date()) {
   data.Incomes.forEach((i) => {
     const v = recurringInMonth(i, idx, idx)
     if (!v) return
-    const d = num(i.payDay) || null
+    const d = payDayIn(i.payDay, today.getFullYear(), today.getMonth())
     items.push({ kind: 'in', name: i.name, sub: i.source, amount: v, day: d, done: d ? d <= day : null })
   })
   data.Expenses.forEach((e) => {
     const v = recurringInMonth(e, idx, idx)
     if (!v) return
-    const d = num(e.dueDay) || null
+    const d = payDayIn(e.dueDay, today.getFullYear(), today.getMonth())
     items.push({ kind: 'out', name: e.name, sub: e.category, amount: v, day: d, done: d ? d <= day : null })
   })
   data.Loans.forEach((l) => {
@@ -308,6 +345,10 @@ export function buildProjection(data, months = 12, today = new Date()) {
     data.Incomes.forEach((x) => {
       const e = parseDate(x.endDate)
       if (e && monthIdx(e) === idx) events.push({ name: `${x.name} ends`, kind: 'Info' })
+      if ((FREQ[x.frequency] ?? 1) !== 1) {
+        const v = recurringInMonth(x, idx, t)
+        if (v) events.push({ name: `${x.name} credited (${inr(v)})`, kind: 'Income' })
+      }
     })
 
     balances = balances.map((b, k) => {

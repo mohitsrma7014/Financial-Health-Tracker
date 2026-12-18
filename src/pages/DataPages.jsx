@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import EntityPage from '../components/EntityPage.jsx'
 import { useData } from '../context/DataContext.jsx'
-import { monthlyEquivalent, monthIdx, nextChange, loanInfo, amortization, monthsToGoal, isActive, parseDate, num } from '../lib/finance.js'
+import { monthlyEquivalent, monthIdx, nextChange, nextCredit, recurringInMonth, loanInfo, amortization, monthsToGoal, isActive, parseDate, num } from '../lib/finance.js'
 import { inr, inrShort, fmtDate, fmtMonths, pct } from '../lib/format.js'
 import { Stat, Progress, Badge, Card } from '../components/UI.jsx'
 
@@ -26,22 +26,43 @@ function changeText(r) {
 /* ---------- Incomes ---------- */
 export function IncomesPage() {
   const { data } = useData()
-  const total = data.Incomes.reduce((a, i) => a + monthlyEquivalent(i, NOW), 0)
+  const avg = data.Incomes.reduce((a, i) => a + monthlyEquivalent(i, NOW), 0)
+  const thisMonth = data.Incomes.reduce((a, i) => a + recurringInMonth(i, NOW, NOW), 0)
+  const fixed = data.Incomes.filter((i) => (i.frequency || 'Monthly') === 'Monthly').reduce((a, i) => a + monthlyEquivalent(i, NOW), 0)
+  const nextVar = data.Incomes.filter((i) => i.frequency !== 'Monthly' && i.frequency !== 'One-time')
+    .map((i) => ({ i, n: nextCredit(i) })).filter((x) => x.n).sort((a, b) => a.n.date - b.n.date)[0]
   return (
     <EntityPage
       sheet="Incomes"
       title="Incomes"
-      subtitle="Salary, freelance, rent, interest — with end dates and yearly hikes"
+      subtitle="Salary, variable pay, freelance, rent, interest — with credit dates, end dates and hikes"
       addLabel="Add income"
       top={
         <div className="stats">
-          <Stat label="Monthly income (now)" value={inr(total)} tone="pos" />
-          <Stat label="Yearly income" value={inrShort(total * 12)} />
-          <Stat label="Active sources" value={data.Incomes.filter((i) => isActive(i, NOW)).length} />
+          <Stat label="Credited this month" value={inr(thisMonth)} tone="pos" sub="actual cash in this month" />
+          <Stat label="Fixed monthly income" value={inr(fixed)} />
+          <Stat label="Average per month" value={inr(avg)} sub="incl. quarterly/yearly spread out" />
+          <Stat label="Next variable / periodic" value={nextVar ? inr(nextVar.n.amount) : '—'} sub={nextVar ? `${nextVar.i.name} · ${fmtDate(nextVar.n.date)}` : 'none'} />
+          <Stat label="Yearly income" value={inrShort(avg * 12)} />
         </div>
       }
       extraColumns={[
-        { label: 'Per month now', render: (r) => <b>{inr(monthlyEquivalent(r, NOW))}</b> },
+        {
+          label: 'Avg / month',
+          render: (r) => {
+            const st = parseDate(r.startDate)
+            const at = st && monthIdx(st) > NOW ? monthIdx(st) : NOW
+            const v = monthlyEquivalent(r, at)
+            return <span><b>{inr(v)}</b>{at > NOW && v ? <small className="muted"> from {fmtDate(st)}</small> : ''}{r.amountBasis === 'Per year' ? <small className="muted"> (₹{Number(r.amount).toLocaleString('en-IN')}/yr{r.expectedPercent ? ` @ ${r.expectedPercent}%` : ''})</small> : ''}</span>
+          },
+        },
+        {
+          label: 'Next credit',
+          render: (r) => {
+            const n = nextCredit(r)
+            return n ? <span>{inr(n.amount)} <small className="muted">{n.dayKnown ? fmtDate(n.date) : n.date.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</small></span> : <span className="muted">—</span>
+          },
+        },
         { label: 'Next change', render: changeText },
         { label: 'Status', render: statusBadge },
       ]}

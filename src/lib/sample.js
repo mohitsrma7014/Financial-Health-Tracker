@@ -9,7 +9,8 @@ const M = today.getMonth()
 
 export const sampleData = {
   Incomes: [
-    { id: 's-i1', name: 'Salary', source: 'Current employer', category: 'Salary', amount: 55000, frequency: 'Monthly', payDay: 1, startDate: iso(Y, M - 1), endDate: '', changeType: 'Percent', changeValue: 10, changeEvery: 12 },
+    { id: 's-i1', name: 'Salary', source: 'Current employer', category: 'Salary', amount: 55000, frequency: 'Monthly', payDay: 31, startDate: iso(Y, M, 31), endDate: '', changeType: 'Percent', changeValue: 10, changeEvery: 12 },
+    { id: 's-i4', name: 'Variable pay', source: 'Current employer', category: 'Variable pay / Incentive', amount: 60000, amountBasis: 'Per year', expectedPercent: 80, frequency: 'Quarterly', payDay: 31, startDate: iso(Y, M + 1, 31), firstPayoutAmount: 4000, endDate: '', changeType: 'None' },
     { id: 's-i2', name: 'Freelance dashboards', source: 'Upwork', category: 'Freelance', amount: 8000, frequency: 'Monthly', payDay: 15, startDate: iso(Y, M - 3), endDate: iso(Y, M + 5, 28), changeType: 'None' },
     { id: 's-i3', name: 'Annual bonus', source: 'Current employer', category: 'Bonus', amount: 40000, frequency: 'Yearly', payDay: 10, startDate: iso(Y, M + 3), endDate: '', changeType: 'None' },
   ],

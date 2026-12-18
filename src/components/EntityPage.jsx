@@ -33,7 +33,9 @@ export function EntityForm({ sheet, initial, onDone }) {
   const set = (k, v) => setRow((r) => ({ ...r, [k]: v }))
 
   // Hide growth fields when there's no change
-  const visible = schema.filter((f) => !((f.key === 'changeValue' || f.key === 'changeEvery') && (!row.changeType || row.changeType === 'None')))
+  const visible = schema.filter(
+    (f) => !((f.key === 'changeValue' || f.key === 'changeEvery') && (!row.changeType || row.changeType === 'None')) && (!f.showIf || f.showIf(row))
+  )
 
   const submit = async (e) => {
     e.preventDefault()
