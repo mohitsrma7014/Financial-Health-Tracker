@@ -5,7 +5,7 @@ import { sampleData } from '../lib/sample.js'
 import { Card, Badge } from '../components/UI.jsx'
 
 export default function Settings() {
-  const { data, mode, reload, replaceAll } = useData()
+  const { raw: data, mode, reload, replaceAll } = useData()
   const [cfg, setCfg] = useState(getConfig())
   const [msg, setMsg] = useState('')
   const fileRef = useRef()
@@ -102,6 +102,7 @@ export default function Settings() {
             <li><b>Deploy → New deployment → Web app</b>. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Authorise when asked.</li>
             <li>Copy the <b>Web app URL</b> (ends in <code>/exec</code>), paste it here with your key, and click Save & connect.</li>
             <li>Tabs and columns are created automatically. After editing Code.gs later, use <b>Deploy → Manage deployments → Edit → New version</b>.</li>
+            <li>Already set up before "change history" was added? Add <code>'Revisions'</code> to the <code>ALLOWED</code> list in Code.gs and deploy a new version.</li>
           </ol>
         </Card>
       </div>

@@ -3,6 +3,8 @@ import { useData } from '../context/DataContext.jsx'
 import { schemas, defaults } from '../lib/schemas.js'
 import { inr, fmtDate } from '../lib/format.js'
 import { Card, Modal, Empty } from './UI.jsx'
+import { RevisionForm, History } from './Revisions.jsx'
+import { REVISABLE } from '../lib/finance.js'
 
 function Field({ f, value, onChange }) {
   const common = { id: f.key, value: value ?? '', onChange: (e) => onChange(f.key, e.target.value), placeholder: f.placeholder }
@@ -25,7 +27,7 @@ function Field({ f, value, onChange }) {
   )
 }
 
-export function EntityForm({ sheet, initial, onDone }) {
+export function EntityForm({ sheet, initial, onDone, onRecord }) {
   const { save } = useData()
   const schema = schemas[sheet]
   const [row, setRow] = useState(initial || defaults(sheet))
@@ -53,6 +55,12 @@ export function EntityForm({ sheet, initial, onDone }) {
 
   return (
     <form onSubmit={submit} className="form">
+      {initial?.id && onRecord && (
+        <div className="note-box">
+          Editing here rewrites <b>all past months</b>. Did the amount change from a date (hike, price rise, SIP step-up)?{' '}
+          <button type="button" className="link" onClick={onRecord}>Record a change instead →</button>
+        </div>
+      )}
       <div className="form-grid">
         {visible.map((f) => <Field key={f.key} f={f} value={row[f.key]} onChange={set} />)}
       </div>
@@ -76,6 +84,9 @@ export default function EntityPage({ sheet, title, subtitle, addLabel, extraColu
   const [editing, setEditing] = useState(null)
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(null)
+  const [revising, setRevising] = useState(null)
+  const revisable = REVISABLE.includes(sheet)
+  const detailFn = detail || (revisable ? (r) => <History sheet={sheet} item={r} onRecord={() => setRevising(r)} /> : null)
   const cols = schemas[sheet].filter((f) => f.table)
 
   const rows = useMemo(() => {
@@ -113,7 +124,7 @@ export default function EntityPage({ sheet, title, subtitle, addLabel, extraColu
             <table>
               <thead>
                 <tr>
-                  {cols.map((c) => <th key={c.key}>{c.label.replace(' (₹)', '')}</th>)}
+                  {cols.map((c) => <th key={c.key}>{revisable && c.key === 'amount' ? 'Start amount' : c.label.replace(' (₹)', '')}</th>)}
                   {extraColumns.map((c) => <th key={c.label}>{c.label}</th>)}
                   <th />
                 </tr>
@@ -121,17 +132,22 @@ export default function EntityPage({ sheet, title, subtitle, addLabel, extraColu
               <tbody>
                 {rows.map((r) => (
                   <Fragment key={r.id}>
-                    <tr className={detail ? 'clickable' : ''} onClick={() => detail && setOpen(open === r.id ? null : r.id)}>
+                    <tr className={detailFn ? 'clickable' : ''} title={detailFn ? 'Click to see details & history' : undefined} onClick={() => detailFn && setOpen(open === r.id ? null : r.id)}>
                       {cols.map((c) => <td key={c.key} className={c.table === 'money' ? 'num' : ''}>{show(c, r[c.key])}</td>)}
                       {extraColumns.map((c) => <td key={c.label}>{c.render(r)}</td>)}
                       <td className="row-actions" onClick={(e) => e.stopPropagation()}>
+                        {revisable && (
+                          <button className="icon-btn change-btn" title="Record a change from a date (hike, price change…)" onClick={() => setRevising(r)}>
+                            ⇡ Change{r._revs?.length ? <sup>{r._revs.length}</sup> : null}
+                          </button>
+                        )}
                         <button className="icon-btn" title="Edit" onClick={() => setEditing(r)}>✎</button>
                         <button className="icon-btn danger" title="Delete" onClick={() => confirm(`Delete "${r.name}"?`) && remove(sheet, r.id)}>🗑</button>
                       </td>
                     </tr>
-                    {detail && open === r.id && (
+                    {detailFn && open === r.id && (
                       <tr className="detail-row">
-                        <td colSpan={cols.length + extraColumns.length + 1}>{detail(r)}</td>
+                        <td colSpan={cols.length + extraColumns.length + 1}>{detailFn(r)}</td>
                       </tr>
                     )}
                   </Fragment>
@@ -144,7 +160,18 @@ export default function EntityPage({ sheet, title, subtitle, addLabel, extraColu
 
       {editing && (
         <Modal title={editing.id ? `Edit ${editing.name}` : addLabel || 'Add'} onClose={() => setEditing(null)} wide>
-          <EntityForm sheet={sheet} initial={editing.id ? editing : null} onDone={() => setEditing(null)} />
+          <EntityForm
+            sheet={sheet}
+            initial={editing.id ? editing : null}
+            onDone={() => setEditing(null)}
+            onRecord={revisable ? () => { setRevising(editing); setEditing(null) } : null}
+          />
+        </Modal>
+      )}
+
+      {revising && (
+        <Modal title={`Record change · ${revising.name}`} onClose={() => setRevising(null)} wide>
+          <RevisionForm sheet={sheet} item={revising} onDone={() => { setOpen(revising.id); setRevising(null) }} />
         </Modal>
       )}
     </div>

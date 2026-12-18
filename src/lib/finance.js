@@ -26,21 +26,68 @@ export function addMonths(d, k) {
   return new Date(t.getFullYear(), t.getMonth(), Math.min(d.getDate(), daysInMonth(t.getFullYear(), t.getMonth())))
 }
 
-export const FREQ = { Monthly: 1, Quarterly: 3, 'Half-yearly': 6, Yearly: 12, 'One-time': 0 }
+export const FREQ = { Monthly: 1, Quarterly: 3, 'Every 4 months': 4, 'Half-yearly': 6, Yearly: 12, 'One-time': 0 }
+
+// Months between payouts (0 = one-time). "Custom" uses the item's everyMonths field.
+export function freqOf(item) {
+  if (item.frequency === 'Custom') return Math.max(1, Math.round(num(item.everyMonths)) || 1)
+  return FREQ[item.frequency] ?? 1
+}
 const mod = (a, b) => ((a % b) + b) % b
 
 /* ---------- Recurring incomes / expenses ---------- */
 
-// Amount after scheduled increments (e.g. +10% every 12 months)
-export function grownAmount(item, idx) {
-  const base = num(item.amount)
-  const s = parseDate(item.startDate)
+/* ---------- Effective-dated changes (history) ----------
+ * A "revision" says: from effectiveDate onward, use these values (new amount, new hike rule, …).
+ * Months before the date keep the old values, so past months never change and history is kept.
+ */
+export const REV_FIELDS = ['amount', 'monthlyContribution', 'changeType', 'changeValue', 'changeEvery', 'expectedPercent']
+export const REVISABLE = ['Incomes', 'Expenses', 'Savings']
+const filled = (v) => v !== '' && v != null
+
+// Attach each item's revisions (sorted by date) as item._revs
+export function attachRevisions(data) {
+  const by = {}
+  ;(data.Revisions || []).forEach((r) => {
+    const k = `${r.sheet}|${r.itemId}`
+    ;(by[k] = by[k] || []).push(r)
+  })
+  Object.values(by).forEach((a) => a.sort((x, y) => String(x.effectiveDate).localeCompare(String(y.effectiveDate))))
+  const out = { ...data }
+  REVISABLE.forEach((sh) => {
+    out[sh] = (data[sh] || []).map((it) => ({ ...it, _revs: by[`${sh}|${it.id}`] || [] }))
+  })
+  return out
+}
+
+// Values in force in month idx (base item + all revisions effective on/before idx)
+export function segmentAt(item, idx, revs = item._revs) {
+  let seg = item
+  let growthStart = item.startDate
+  let rev = null
+  for (const r of revs || []) {
+    const d = parseDate(r.effectiveDate)
+    if (!d || monthIdx(d) > idx) break
+    seg = { ...seg }
+    REV_FIELDS.forEach((f) => { if (filled(r[f])) seg[f] = r[f] })
+    growthStart = r.effectiveDate
+    rev = r
+  }
+  return { seg, growthStart, rev }
+}
+
+// Amount after scheduled increments (e.g. +10% every 12 months), counted from the start
+// or from the latest recorded change.
+export function grownAmount(item, idx, revs = item._revs) {
+  const { seg, growthStart } = segmentAt(item, idx, revs)
+  const base = num(seg.amount)
+  const s = parseDate(growthStart)
   if (!s) return base
-  const every = Math.max(1, num(item.changeEvery) || 12)
+  const every = Math.max(1, num(seg.changeEvery) || 12)
   const steps = Math.max(0, Math.floor((idx - monthIdx(s)) / every))
-  const v = num(item.changeValue)
-  if (item.changeType === 'Percent') return base * Math.pow(1 + v / 100, steps)
-  if (item.changeType === 'Amount') return Math.max(0, base + v * steps)
+  const v = num(seg.changeValue)
+  if (seg.changeType === 'Percent') return base * Math.pow(1 + v / 100, steps)
+  if (seg.changeType === 'Amount') return Math.max(0, base + v * steps)
   return base
 }
 
@@ -55,21 +102,21 @@ export function isActive(item, idx) {
 // Amount of ONE payout in month idx: handles "per year" amounts (e.g. annual variable ÷ 4 for quarterly),
 // expected payout % (variable pay depends on performance/sales) and an optional different first payout.
 export function payoutAmount(item, idx, { ignoreFirst = false } = {}) {
-  const f = FREQ[item.frequency] ?? 1
+  const f = freqOf(item)
   const s = parseDate(item.startDate)
   if (!ignoreFirst && s && idx === monthIdx(s) && item.firstPayoutAmount !== '' && item.firstPayoutAmount != null && num(item.firstPayoutAmount))
     return num(item.firstPayoutAmount)
   let amt = grownAmount(item, idx)
   if (item.amountBasis === 'Per year' && f > 0) amt = amt / (12 / f)
-  if (item.expectedPercent !== '' && item.expectedPercent != null && !isNaN(parseFloat(item.expectedPercent)))
-    amt = (amt * num(item.expectedPercent)) / 100
+  const pctVal = segmentAt(item, idx).seg.expectedPercent
+  if (filled(pctVal) && !isNaN(parseFloat(pctVal))) amt = (amt * num(pctVal)) / 100
   return amt
 }
 
 // Actual cash amount that hits in month idx
 export function recurringInMonth(item, idx, todayIdx) {
   if (!isActive(item, idx)) return 0
-  const f = FREQ[item.frequency] ?? 1
+  const f = freqOf(item)
   const s = parseDate(item.startDate)
   const sIdx = s ? monthIdx(s) : todayIdx
   if (f === 0) return idx === sIdx ? payoutAmount(item, idx) : 0
@@ -80,17 +127,27 @@ export function recurringInMonth(item, idx, todayIdx) {
 // Normalised per-month value (quarterly ÷ 3, yearly ÷ 12 …) — an average, not the cash of a given month
 export function monthlyEquivalent(item, idx) {
   if (!isActive(item, idx)) return 0
-  const f = FREQ[item.frequency] ?? 1
+  const f = freqOf(item)
   if (f === 0) return 0
   return payoutAmount(item, idx, { ignoreFirst: true }) / f
 }
 
-// Day of month an item is paid; 31 (or anything past month end) = last day of that month
-export function payDayIn(dayVal, year, month) {
+// Day of month an item is paid in a given month.
+// rule: 'Last day of month' | 'Last working day' (Mon–Fri) | fixed day (31 = last day)
+export function payDayIn(dayVal, year, month, rule) {
+  const dim = daysInMonth(year, month)
+  if (rule === 'Last day of month') return dim
+  if (rule === 'Last working day') {
+    let d = dim
+    while ([0, 6].includes(new Date(year, month, d).getDay())) d--
+    return d
+  }
   const d = num(dayVal)
   if (!d) return null
-  return Math.min(d, daysInMonth(year, month))
+  return Math.min(d, dim)
 }
+
+export const creditDay = (item, key, year, month) => payDayIn(item[key], year, month, item.creditDayType)
 
 // Next date money is actually credited/paid for a recurring item
 export function nextCredit(item, dayKey = 'payDay', today = new Date()) {
@@ -100,7 +157,7 @@ export function nextCredit(item, dayKey = 'payDay', today = new Date()) {
     if (!amt) continue
     const y = Math.floor(idx / 12)
     const m = idx % 12
-    const day = payDayIn(item[dayKey], y, m)
+    const day = creditDay(item, dayKey, y, m)
     if (idx === t && day && day < today.getDate()) continue
     return { date: new Date(y, m, day || 1), amount: amt, dayKnown: !!day }
   }
@@ -109,17 +166,47 @@ export function nextCredit(item, dayKey = 'payDay', today = new Date()) {
 
 // Next change (increment) date & amount for display
 export function nextChange(item, today = new Date()) {
-  if (!item.changeType || item.changeType === 'None' || !num(item.changeValue)) return null
-  const s = parseDate(item.startDate)
-  if (!s) return null
-  const every = Math.max(1, num(item.changeEvery) || 12)
   const t = monthIdx(today)
-  const steps = Math.max(0, Math.floor((t - monthIdx(s)) / every)) + 1
-  const idx = monthIdx(s) + steps * every
   const e = parseDate(item.endDate)
-  if (e && idx > monthIdx(e)) return null
-  const dt = idxToDate(idx)
-  return { date: new Date(dt.getFullYear(), dt.getMonth(), Math.min(s.getDate(), daysInMonth(dt.getFullYear(), dt.getMonth()))), amount: payoutAmount(item, idx, { ignoreFirst: true }) }
+  const cands = []
+  // next recorded (future) change
+  const fut = (item._revs || []).find((r) => { const d = parseDate(r.effectiveDate); return d && monthIdx(d) > t })
+  if (fut) { const d = parseDate(fut.effectiveDate); cands.push({ idx: monthIdx(d), date: d, recorded: true }) }
+  // next scheduled hike under the rule in force now
+  const { seg, growthStart } = segmentAt(item, t)
+  const s = parseDate(growthStart)
+  if (s && seg.changeType && seg.changeType !== 'None' && num(seg.changeValue)) {
+    const every = Math.max(1, num(seg.changeEvery) || 12)
+    const steps = Math.max(0, Math.floor((t - monthIdx(s)) / every)) + 1
+    const idx = monthIdx(s) + steps * every
+    const dt = idxToDate(idx)
+    cands.push({ idx, date: new Date(dt.getFullYear(), dt.getMonth(), Math.min(s.getDate(), daysInMonth(dt.getFullYear(), dt.getMonth()))) })
+  }
+  const c = cands.filter((x) => !(e && x.idx > monthIdx(e))).sort((a, b) => a.idx - b.idx)[0]
+  if (!c) return null
+  const amount = item.monthlyContribution !== undefined && item.amount === undefined
+    ? num(segmentAt(item, c.idx).seg.monthlyContribution)
+    : payoutAmount(item, c.idx, { ignoreFirst: true })
+  return { date: c.date, amount, recorded: !!c.recorded }
+}
+
+// Full value history for display: start + every recorded change, with what it replaced
+export function valueHistory(item, field = 'amount') {
+  const revs = item._revs || []
+  const rows = []
+  const valueAt = (idx, upto) =>
+    field === 'amount' ? grownAmount(item, idx, revs.slice(0, upto)) : num(segmentAt(item, idx, revs.slice(0, upto)).seg[field])
+  rows.push({ start: true, date: item.startDate, value: num(item[field]), seg: item })
+  revs.forEach((r, i) => {
+    const d = parseDate(r.effectiveDate)
+    if (!d) return
+    const idx = monthIdx(d)
+    const before = valueAt(idx - 1, i) // what was being paid the month before
+    const planned = valueAt(idx, i) // what the old plan expected from this date
+    const value = valueAt(idx, i + 1)
+    rows.push({ rev: r, date: r.effectiveDate, value, before, planned, seg: segmentAt(item, idx, revs.slice(0, i + 1)).seg })
+  })
+  return rows
 }
 
 /* ---------- Loans / EMIs ---------- */
@@ -203,7 +290,7 @@ export function amortization(l) {
 
 export function contributionInMonth(s, idx) {
   if (!isActive(s, idx)) return 0
-  return num(s.monthlyContribution)
+  return num(segmentAt(s, idx).seg.monthlyContribution)
 }
 
 export function monthsToGoal(s) {
@@ -270,13 +357,13 @@ export function thisMonth(data, today = new Date()) {
   data.Incomes.forEach((i) => {
     const v = recurringInMonth(i, idx, idx)
     if (!v) return
-    const d = payDayIn(i.payDay, today.getFullYear(), today.getMonth())
+    const d = creditDay(i, 'payDay', today.getFullYear(), today.getMonth())
     items.push({ kind: 'in', name: i.name, sub: i.source, amount: v, day: d, done: d ? d <= day : null })
   })
   data.Expenses.forEach((e) => {
     const v = recurringInMonth(e, idx, idx)
     if (!v) return
-    const d = payDayIn(e.dueDay, today.getFullYear(), today.getMonth())
+    const d = creditDay(e, 'dueDay', today.getFullYear(), today.getMonth())
     items.push({ kind: 'out', name: e.name, sub: e.category, amount: v, day: d, done: d ? d <= day : null })
   })
   data.Loans.forEach((l) => {
@@ -345,7 +432,7 @@ export function buildProjection(data, months = 12, today = new Date()) {
     data.Incomes.forEach((x) => {
       const e = parseDate(x.endDate)
       if (e && monthIdx(e) === idx) events.push({ name: `${x.name} ends`, kind: 'Info' })
-      if ((FREQ[x.frequency] ?? 1) !== 1) {
+      if (freqOf(x) !== 1) {
         const v = recurringInMonth(x, idx, t)
         if (v) events.push({ name: `${x.name} credited (${inr(v)})`, kind: 'Income' })
       }

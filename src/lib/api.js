@@ -1,5 +1,5 @@
 // Data access: Google Sheets (via Apps Script web app) or browser localStorage (demo/offline).
-export const SHEETS = ['Incomes', 'Expenses', 'Loans', 'Savings', 'OneTime']
+export const SHEETS = ['Incomes', 'Expenses', 'Loans', 'Savings', 'OneTime', 'Revisions']
 const LOCAL_KEY = 'finpulse_data_v1'
 
 export const emptyData = () => Object.fromEntries(SHEETS.map((s) => [s, []]))

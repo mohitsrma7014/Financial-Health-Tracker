@@ -13,6 +13,15 @@ It works right away with browser storage, and you can switch to Google Sheets wh
 | **Savings** | Type, **where it is saved** (bank/app/platform), current value, monthly contribution, expected return, liquid yes/no, goal | Totals by location, liquid emergency money, goal progress & months to goal |
 | **Irregular** | One-time expenses or income with date, planned/done | Included in the month it falls in |
 
+## Changes over time (history kept)
+
+When a salary hike, rent increase or SIP step-up happens, click **⇡ Change** on that row. Then:
+- pick the date it applies **from**
+- enter the new amount, or a % change from the previous month's amount
+- optionally set a new future hike rule
+
+Months before that date keep their old values, and every change is listed in the row's **Change history**, which you open by clicking the row. Example: the plan was +10% a year but you got 8%. Record the 8% on the hike date, and future hikes build on the real amount. Changes are saved in the `Revisions` tab of the Google Sheet. Use **✎ Edit** only to fix a typo, because editing rewrites all past months.
+
 ## Insights
 
 - **Dashboard**: monthly income, expenses, EMIs, savings, free cash, net worth; what's still to pay **this month** and how many days are left; 12-month cash-flow chart; where your money goes; loan progress.
@@ -37,7 +46,7 @@ Want to explore first? Go to **Settings → Load sample data**.
 4. **Deploy → New deployment → Web app**. Set *Execute as*: **Me** and *Who has access*: **Anyone**, then authorise it.
 5. Copy the web app URL (it ends in `/exec`). In the app, open **Settings**, paste the URL and the key, then click **Save & connect**.
 
-The tabs `Incomes`, `Expenses`, `Loans`, `Savings` and `OneTime` and their columns are created automatically. You can also view or edit the data directly in the sheet; the app reads it on every load.
+The tabs `Incomes`, `Expenses`, `Loans`, `Savings`, `OneTime` and `Revisions` and their columns are created automatically. You can also view or edit the data directly in the sheet; the app reads it on every load.
 
 > **If you edit Code.gs later**: go to Deploy → Manage deployments → Edit (pencil) → Version: *New version* → Deploy. If you skip this, the old code keeps running.
 

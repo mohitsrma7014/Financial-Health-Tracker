@@ -1,6 +1,10 @@
 // Field definitions drive forms, tables and the Google Sheet columns.
 const num = (v) => (isFinite(parseFloat(v)) ? parseFloat(v) : 0)
-const FREQS = ['Monthly', 'Quarterly', 'Half-yearly', 'Yearly', 'One-time']
+const FREQS = ['Monthly', 'Quarterly', 'Every 4 months', 'Half-yearly', 'Yearly', 'Custom', 'One-time']
+const everyMonths = {
+  key: 'everyMonths', label: 'Every how many months?', type: 'number', placeholder: '2',
+  help: 'e.g. 2 = every 2 months', showIf: (r) => r.frequency === 'Custom',
+}
 const CHANGE = ['None', 'Percent', 'Amount']
 
 export const EXPENSE_CATEGORIES = [
@@ -20,7 +24,8 @@ export const schemas = {
     { key: 'name', label: 'Income name', type: 'text', required: true, table: true, placeholder: 'Salary / Variable pay' },
     { key: 'source', label: 'Company / source', type: 'text', table: true, placeholder: 'ABC Pvt Ltd' },
     { key: 'category', label: 'Type', type: 'select', options: ['Salary', 'Variable pay / Incentive', 'Freelance', 'Business', 'Rental', 'Interest / Dividend', 'Bonus', 'Other'], default: 'Salary' },
-    { key: 'frequency', label: 'How often credited', type: 'select', options: FREQS, default: 'Monthly', table: true, help: 'Variable pay every quarter → Quarterly' },
+    { key: 'frequency', label: 'How often credited', type: 'select', options: FREQS, default: 'Monthly', table: true, help: 'Quarterly = every 3 months (Jan→Apr). Every 4 months = Jan→May' },
+    everyMonths,
     { key: 'amount', label: 'Amount (₹)', type: 'number', required: true, table: 'money' },
     {
       key: 'amountBasis', label: 'Amount entered is', type: 'select', options: ['Per payout', 'Per year'], default: 'Per payout',
@@ -30,7 +35,11 @@ export const schemas = {
       key: 'expectedPercent', label: 'Expected payout %', type: 'number', placeholder: '100',
       help: 'Depends on sales/performance? e.g. 80 = expect 80% of target', showIf: (r) => r.category === 'Variable pay / Incentive' || r.category === 'Bonus' || num(r.expectedPercent),
     },
-    { key: 'payDay', label: 'Credit day (1-31)', type: 'number', help: '31 = last day of every month' },
+    {
+      key: 'creditDayType', label: 'Credited on', type: 'select', options: ['Fixed day', 'Last day of month', 'Last working day'], default: 'Fixed day',
+      help: 'Last working day = skips Sat/Sun', showIf: (r) => r.frequency !== 'One-time',
+    },
+    { key: 'payDay', label: 'Credit day (1-31)', type: 'number', help: '31 = last day of every month', showIf: (r) => !r.creditDayType || r.creditDayType === 'Fixed day' },
     { key: 'startDate', label: 'First credit date', type: 'date', required: true, table: 'date', help: 'Month of the first payout — later ones repeat from here' },
     {
       key: 'firstPayoutAmount', label: 'First payout amount (₹, if different)', type: 'number',
@@ -46,6 +55,7 @@ export const schemas = {
     { key: 'needWant', label: 'Need or want', type: 'select', options: ['Need', 'Want'], default: 'Need', table: true },
     { key: 'amount', label: 'Amount (₹)', type: 'number', required: true, table: 'money' },
     { key: 'frequency', label: 'Frequency', type: 'select', options: FREQS, default: 'Monthly', table: true },
+    everyMonths,
     { key: 'dueDay', label: 'Due day (1-31)', type: 'number', help: '31 = last day of month' },
     { key: 'paymentMode', label: 'Paid via', type: 'select', options: ['UPI', 'Bank transfer', 'Credit card', 'Debit card', 'Cash', 'Auto-debit'], default: 'UPI' },
     { key: 'startDate', label: 'Start date', type: 'date', required: true },

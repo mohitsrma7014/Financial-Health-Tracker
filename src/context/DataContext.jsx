@@ -1,5 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import * as api from '../lib/api.js'
+import { attachRevisions } from '../lib/finance.js'
+
+// drop computed keys like _revs before saving
+const clean = (row) => Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith('_')))
 
 const DataCtx = createContext(null)
 
@@ -28,7 +32,7 @@ export function DataProvider({ children }) {
   }, [reload])
 
   const save = async (sheet, row) => {
-    const r = { ...row, id: row.id || api.uid(), updatedAt: new Date().toISOString() }
+    const r = { ...clean(row), id: row.id || api.uid(), updatedAt: new Date().toISOString() }
     setData((d) => {
       const list = d[sheet].some((x) => x.id === r.id) ? d[sheet].map((x) => (x.id === r.id ? r : x)) : [...d[sheet], r]
       return { ...d, [sheet]: list }
@@ -45,10 +49,17 @@ export function DataProvider({ children }) {
   }
 
   const remove = async (sheet, id) => {
-    setData((d) => ({ ...d, [sheet]: d[sheet].filter((x) => x.id !== id) }))
+    // deleting an item also deletes its change history
+    const linked = sheet === 'Revisions' ? [] : data.Revisions.filter((r) => r.sheet === sheet && r.itemId === id)
+    setData((d) => ({
+      ...d,
+      [sheet]: d[sheet].filter((x) => x.id !== id),
+      Revisions: d.Revisions.filter((r) => !(sheet === 'Revisions' ? r.id === id : r.sheet === sheet && r.itemId === id)),
+    }))
     setSaving(true)
     try {
       await api.remove(sheet, id)
+      for (const r of linked) await api.remove('Revisions', r.id)
     } catch (e) {
       setError(`Delete failed: ${e.message}`)
       reload()
@@ -69,8 +80,10 @@ export function DataProvider({ children }) {
     }
   }
 
+  const view = useMemo(() => attachRevisions(data), [data])
+
   return (
-    <DataCtx.Provider value={{ data, loading, error, setError, saving, mode, reload, save, remove, replaceAll }}>
+    <DataCtx.Provider value={{ data: view, raw: data, loading, error, setError, saving, mode, reload, save, remove, replaceAll }}>
       {children}
     </DataCtx.Provider>
   )

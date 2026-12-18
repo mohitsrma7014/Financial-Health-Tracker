@@ -34,6 +34,10 @@ export const sampleData = {
     { id: 's-s2', name: 'Index fund SIP', type: 'Mutual fund / SIP', location: 'Groww', currentBalance: 22000, monthlyContribution: 5000, expectedReturn: 12, liquid: 'No', startDate: iso(Y, M - 4), goalAmount: 500000 },
     { id: 's-s3', name: 'EPF', type: 'EPF / PF', location: 'EPFO', currentBalance: 18000, monthlyContribution: 0, expectedReturn: 8.25, liquid: 'No' },
   ],
+  Revisions: [
+    { id: 's-r1', sheet: 'Expenses', itemId: 's-e1', effectiveDate: iso(Y, M - 2, 1), amount: 10000, changeType: 'Amount', changeValue: 500, changeEvery: 12, note: 'Landlord raised rent' },
+    { id: 's-r2', sheet: 'Savings', itemId: 's-s2', effectiveDate: iso(Y, M + 2, 1), monthlyContribution: 7000, note: 'Step up SIP' },
+  ],
   OneTime: [
     { id: 's-o1', name: 'Trip with friends', kind: 'Expense', category: 'Travel', amount: 15000, date: iso(Y, M + 1, 20), status: 'Planned' },
     { id: 's-o2', name: 'Laptop repair', kind: 'Expense', category: 'Shopping', amount: 4500, date: iso(Y, M, 4), status: 'Done' },

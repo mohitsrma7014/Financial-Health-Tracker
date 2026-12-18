@@ -9,12 +9,12 @@
  *      Execute as: Me      Who has access: Anyone
  * 5. Copy the Web app URL (ends with /exec) into the app's Settings page.
  *
- * Tabs (Incomes, Expenses, Loans, Savings, OneTime) and their columns
+ * Tabs (Incomes, Expenses, Loans, Savings, OneTime, Revisions) and their columns
  * are created automatically the first time you save data.
  */
 
 const API_KEY = 'change-me';   // <-- CHANGE THIS, and use the same key in the app
-const ALLOWED = ['Incomes', 'Expenses', 'Loans', 'Savings', 'OneTime'];
+const ALLOWED = ['Incomes', 'Expenses', 'Loans', 'Savings', 'OneTime', 'Revisions'];
 
 function doGet(e) {
   return handle_(e && e.parameter ? e.parameter : {});
