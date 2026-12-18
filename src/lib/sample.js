@@ -26,8 +26,8 @@ export const sampleData = {
     { id: 's-e9', name: 'Money to family', category: 'Family Support', needWant: 'Need', amount: 5000, frequency: 'Monthly', dueDay: 2, startDate: iso(Y - 1, 0), changeType: 'None' },
   ],
   Loans: [
-    { id: 's-l1', name: 'Bike loan', lender: 'Bajaj Finance', loanType: 'Vehicle', principal: 90000, interestRate: 11, tenureMonths: 24, emiAmount: '', startDate: iso(Y - 1, M - 4, 7) },
-    { id: 's-l2', name: 'Phone EMI', lender: 'HDFC Credit Card', loanType: 'Credit card EMI', principal: 30000, interestRate: 15, tenureMonths: 12, emiAmount: '', startDate: iso(Y, M - 8, 18) },
+    { id: 's-l1', name: 'Bike loan', loanStatus: 'Running (already paying)', lender: 'Bajaj Finance', loanType: 'Vehicle', emiAmount: 4195, emiDay: 7, debitAccount: 'SBI salary a/c', paidEmis: 17, endDate: iso(Y, M + 7, 7), principal: 90000 },
+    { id: 's-l2', name: 'Phone EMI', loanStatus: 'Running (already paying)', lender: 'HDFC Credit Card', loanType: 'Credit card EMI', emiAmount: 2708, emiDay: 18, debitAccount: 'HDFC credit card', startDate: iso(Y, M - 8, 18), tenureMonths: 12, interestRate: 15 },
   ],
   Savings: [
     { id: 's-s1', name: 'Emergency fund', type: 'Savings account', location: 'SBI', currentBalance: 35000, monthlyContribution: 3000, expectedReturn: 3, liquid: 'Yes', goalAmount: 150000 },

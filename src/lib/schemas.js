@@ -1,6 +1,13 @@
 // Field definitions drive forms, tables and the Google Sheet columns.
 const num = (v) => (isFinite(parseFloat(v)) ? parseFloat(v) : 0)
 const FREQS = ['Monthly', 'Quarterly', 'Every 4 months', 'Half-yearly', 'Yearly', 'Custom', 'One-time']
+// "Till I stop it" option: hides the end date unless the user says it ends on a date
+const ONGOING = 'Ongoing – no end date'
+const ENDS = 'Ends on a date'
+export const isEnding = (r) => r.ongoing === ENDS || (!r.ongoing && !!r.endDate)
+const ongoingField = (label, help) => ({ key: 'ongoing', label, type: 'select', options: [ONGOING, ENDS], default: ONGOING, help })
+const endField = (label) => ({ key: 'endDate', label, type: 'date', table: 'date', showIf: isEnding, help: 'Or keep it Ongoing and press ⏹ Stop later when it actually ends' })
+
 const everyMonths = {
   key: 'everyMonths', label: 'Every how many months?', type: 'number', placeholder: '2',
   help: 'e.g. 2 = every 2 months', showIf: (r) => r.frequency === 'Custom',
@@ -45,7 +52,8 @@ export const schemas = {
       key: 'firstPayoutAmount', label: 'First payout amount (₹, if different)', type: 'number',
       help: 'e.g. prorated first variable for a partial quarter', showIf: (r) => (r.frequency && r.frequency !== 'Monthly' && r.frequency !== 'One-time') || num(r.firstPayoutAmount),
     },
-    { key: 'endDate', label: 'End date', type: 'date', table: 'date', help: 'Leave empty if ongoing' },
+    ongoingField('How long?', "Don't know when it ends? Keep Ongoing"),
+    endField('End date'),
     ...growth,
     { key: 'notes', label: 'Notes', type: 'textarea' },
   ],
@@ -59,20 +67,32 @@ export const schemas = {
     { key: 'dueDay', label: 'Due day (1-31)', type: 'number', help: '31 = last day of month' },
     { key: 'paymentMode', label: 'Paid via', type: 'select', options: ['UPI', 'Bank transfer', 'Credit card', 'Debit card', 'Cash', 'Auto-debit'], default: 'UPI' },
     { key: 'startDate', label: 'Start date', type: 'date', required: true },
-    { key: 'endDate', label: 'End date', type: 'date', table: 'date', help: 'Leave empty if ongoing' },
+    ongoingField('How long?', "Don't know when it ends? Keep Ongoing"),
+    endField('End date'),
     ...growth,
     { key: 'notes', label: 'Notes', type: 'textarea' },
   ],
   Loans: [
     { key: 'name', label: 'Loan name', type: 'text', required: true, table: true, placeholder: 'Bike loan' },
+    { key: 'loanStatus', label: 'This loan is', type: 'select', options: ['Running (already paying)', 'New loan'], default: 'Running (already paying)' },
     { key: 'lender', label: 'Lender (bank / NBFC / app)', type: 'text', table: true, placeholder: 'HDFC Bank' },
     { key: 'loanType', label: 'Loan type', type: 'select', options: ['Home', 'Vehicle', 'Personal', 'Education', 'Consumer durable', 'Credit card EMI', 'Gold', 'Other'], default: 'Personal' },
-    { key: 'principal', label: 'Loan amount / principal (₹)', type: 'number' },
-    { key: 'interestRate', label: 'Interest rate (% p.a.)', type: 'number' },
-    { key: 'tenureMonths', label: 'Total tenure (months)', type: 'number', required: true },
-    { key: 'emiAmount', label: 'EMI amount (₹)', type: 'number', help: 'Leave empty to auto-calculate from principal, rate & tenure' },
-    { key: 'startDate', label: 'First EMI date', type: 'date', required: true, help: 'Its day = monthly EMI date' },
-    { key: 'debitAccount', label: 'Debited from (account)', type: 'text' },
+    { key: 'emiAmount', label: 'Monthly EMI (₹)', type: 'number', help: 'Exact EMI from your bank SMS/statement' },
+    { key: 'emiDay', label: 'EMI debit day (1-31)', type: 'number', placeholder: '5', help: 'Day of month EMI is auto-debited' },
+    { key: 'debitAccount', label: 'Debited from account', type: 'text', placeholder: 'SBI salary a/c', help: 'Bank / account name (no account numbers)' },
+    { key: 'startDate', label: 'First EMI date', type: 'date', help: 'Running loan: optional if you know the last EMI date + EMIs paid' },
+    { key: 'endDate', label: 'Last EMI / loan closing date', type: 'date' },
+    { key: 'tenureMonths', label: 'Total EMIs (tenure in months)', type: 'number', help: 'Optional if first & last EMI dates are given' },
+    {
+      key: 'paidEmis', label: 'EMIs already paid', type: 'number',
+      help: 'Optional — otherwise counted from the first EMI date', showIf: (r) => r.loanStatus !== 'New loan',
+    },
+    {
+      key: 'outstandingNow', label: 'Outstanding now (₹, optional)', type: 'number',
+      help: 'Principal left as per bank statement / app', showIf: (r) => r.loanStatus !== 'New loan',
+    },
+    { key: 'principal', label: 'Loan amount (₹, optional)', type: 'number', help: 'Used to show interest and estimate the rate' },
+    { key: 'interestRate', label: 'Interest rate (% p.a., optional)', type: 'number', help: 'Leave empty — estimated from loan amount + EMI' },
     { key: 'notes', label: 'Notes', type: 'textarea' },
   ],
   Savings: [
@@ -84,7 +104,8 @@ export const schemas = {
     { key: 'expectedReturn', label: 'Expected return (% p.a.)', type: 'number' },
     { key: 'liquid', label: 'Usable in emergency?', type: 'select', options: ['Yes', 'No'], default: 'Yes', help: 'Can you withdraw within a few days?' },
     { key: 'startDate', label: 'Contribution start', type: 'date' },
-    { key: 'endDate', label: 'Contribution end / maturity', type: 'date' },
+    ongoingField('Contributions continue?', 'Ongoing = keeps going until you stop it'),
+    { ...endField('Contribution end / maturity'), table: false },
     { key: 'goalAmount', label: 'Goal amount (₹)', type: 'number' },
     { key: 'notes', label: 'Notes', type: 'textarea' },
   ],
@@ -102,7 +123,7 @@ export const schemas = {
 export function defaults(sheet) {
   const d = new Date()
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  const o = sheet === 'OneTime' ? { date: today } : sheet === 'Savings' ? {} : { startDate: today }
+  const o = sheet === 'OneTime' ? { date: today } : sheet === 'Savings' || sheet === 'Loans' ? {} : { startDate: today }
   schemas[sheet].forEach((f) => {
     if (f.default !== undefined) o[f.key] = f.default
   })

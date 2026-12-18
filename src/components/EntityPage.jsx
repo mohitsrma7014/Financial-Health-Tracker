@@ -4,7 +4,7 @@ import { schemas, defaults } from '../lib/schemas.js'
 import { inr, fmtDate } from '../lib/format.js'
 import { Card, Modal, Empty } from './UI.jsx'
 import { RevisionForm, History } from './Revisions.jsx'
-import { REVISABLE } from '../lib/finance.js'
+import { REVISABLE, validateLoan } from '../lib/finance.js'
 
 function Field({ f, value, onChange }) {
   const common = { id: f.key, value: value ?? '', onChange: (e) => onChange(f.key, e.target.value), placeholder: f.placeholder }
@@ -27,10 +27,46 @@ function Field({ f, value, onChange }) {
   )
 }
 
-export function EntityForm({ sheet, initial, onDone, onRecord }) {
+// Mark an ongoing item as ended from a date; earlier months are untouched
+function StopForm({ sheet, item, onDone }) {
+  const { save } = useData()
+  const d = new Date()
+  const [date, setDate] = useState(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)
+  const what = sheet === 'Incomes' ? 'income' : sheet === 'Savings' ? 'contribution' : 'expense'
+  return (
+    <Modal title={`Stop · ${item.name}`} onClose={onDone}>
+      <form
+        className="form"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          await save(sheet, { ...item, ongoing: 'Ends on a date', endDate: date })
+          onDone()
+        }}
+      >
+        <p className="muted small" style={{ marginTop: 0 }}>
+          The last month this {what} counts is the month of this date. Earlier months stay as they were. To undo it, edit the item and set it back to Ongoing.
+        </p>
+        <label className="field">
+          <span>Last date</span>
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+        </label>
+        <div className="form-actions" style={{ marginTop: 16 }}>
+          <button type="button" className="btn ghost" onClick={onDone}>Cancel</button>
+          <button type="submit" className="btn">Stop it</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+export function EntityForm({ sheet, initial, onDone, onRecord, preview }) {
   const { save } = useData()
   const schema = schemas[sheet]
-  const [row, setRow] = useState(initial || defaults(sheet))
+  const [row, setRow] = useState(() => {
+    const r = initial ? { ...initial } : defaults(sheet)
+    if (schema.some((f) => f.key === 'ongoing') && !r.ongoing) r.ongoing = r.endDate ? 'Ends on a date' : 'Ongoing – no end date'
+    return r
+  })
   const [err, setErr] = useState('')
   const set = (k, v) => setRow((r) => ({ ...r, [k]: v }))
 
@@ -43,12 +79,16 @@ export function EntityForm({ sheet, initial, onDone, onRecord }) {
     e.preventDefault()
     const missing = schema.filter((f) => f.required && (row[f.key] === undefined || row[f.key] === ''))
     if (missing.length) return setErr(`Please fill: ${missing.map((m) => m.label).join(', ')}`)
-    if (sheet === 'Loans' && !row.emiAmount && !row.principal) return setErr('Enter either the EMI amount or the principal.')
+    if (sheet === 'Loans') {
+      const le = validateLoan(row)
+      if (le) return setErr(le)
+    }
     const clean = {}
     schema.forEach((f) => {
       const v = row[f.key]
       clean[f.key] = f.type === 'number' && v !== '' && v !== undefined ? Number(v) : v ?? ''
     })
+    if (clean.ongoing && clean.ongoing.startsWith('Ongoing')) clean.endDate = ''
     await save(sheet, { ...row, ...clean })
     onDone()
   }
@@ -64,6 +104,7 @@ export function EntityForm({ sheet, initial, onDone, onRecord }) {
       <div className="form-grid">
         {visible.map((f) => <Field key={f.key} f={f} value={row[f.key]} onChange={set} />)}
       </div>
+      {preview && preview(row)}
       {err && <p className="form-error">{err}</p>}
       <div className="form-actions">
         <button type="button" className="btn ghost" onClick={onDone}>Cancel</button>
@@ -79,12 +120,14 @@ export function EntityForm({ sheet, initial, onDone, onRecord }) {
  * top: element rendered above the table (summary cards)
  * detail: (row) => element shown when a row is expanded
  */
-export default function EntityPage({ sheet, title, subtitle, addLabel, extraColumns = [], top, detail, sortBy }) {
+export default function EntityPage({ sheet, title, subtitle, addLabel, extraColumns = [], top, detail, sortBy, preview }) {
   const { data, remove } = useData()
   const [editing, setEditing] = useState(null)
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(null)
   const [revising, setRevising] = useState(null)
+  const [stopping, setStopping] = useState(null)
+  const canStop = ['Incomes', 'Expenses', 'Savings'].includes(sheet)
   const revisable = REVISABLE.includes(sheet)
   const detailFn = detail || (revisable ? (r) => <History sheet={sheet} item={r} onRecord={() => setRevising(r)} /> : null)
   const cols = schemas[sheet].filter((f) => f.table)
@@ -97,6 +140,7 @@ export default function EntityPage({ sheet, title, subtitle, addLabel, extraColu
 
   const show = (f, v) => {
     if (f.table === 'money') return v === '' || v == null ? '—' : inr(v)
+    if (f.key === 'endDate' && !v) return <span className="badge green" style={{ marginLeft: 0 }}>Ongoing</span>
     if (f.table === 'date') return v ? fmtDate(v) : '—'
     return v || '—'
   }
@@ -141,6 +185,9 @@ export default function EntityPage({ sheet, title, subtitle, addLabel, extraColu
                             ⇡ Change{r._revs?.length ? <sup>{r._revs.length}</sup> : null}
                           </button>
                         )}
+                        {canStop && !r.endDate && (
+                          <button className="icon-btn stop-btn" title="Stop it from a date (it ended / you cancelled it)" onClick={() => setStopping(r)}>⏹ Stop</button>
+                        )}
                         <button className="icon-btn" title="Edit" onClick={() => setEditing(r)}>✎</button>
                         <button className="icon-btn danger" title="Delete" onClick={() => confirm(`Delete "${r.name}"?`) && remove(sheet, r.id)}>🗑</button>
                       </td>
@@ -163,11 +210,14 @@ export default function EntityPage({ sheet, title, subtitle, addLabel, extraColu
           <EntityForm
             sheet={sheet}
             initial={editing.id ? editing : null}
+            preview={preview}
             onDone={() => setEditing(null)}
             onRecord={revisable ? () => { setRevising(editing); setEditing(null) } : null}
           />
         </Modal>
       )}
+
+      {stopping && <StopForm sheet={sheet} item={stopping} onDone={() => setStopping(null)} />}
 
       {revising && (
         <Modal title={`Record change · ${revising.name}`} onClose={() => setRevising(null)} wide>

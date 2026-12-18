@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import EntityPage from '../components/EntityPage.jsx'
 import { useData } from '../context/DataContext.jsx'
-import { monthlyEquivalent, monthIdx, nextChange, nextCredit, recurringInMonth, loanInfo, amortization, monthsToGoal, isActive, parseDate, num } from '../lib/finance.js'
+import { monthlyEquivalent, monthIdx, nextChange, nextCredit, recurringInMonth, loanInfo, validateLoan, amortization, monthsToGoal, isActive, parseDate, num } from '../lib/finance.js'
 import { inr, inrShort, fmtDate, fmtMonths, pct } from '../lib/format.js'
 import { Stat, Progress, Badge, Card } from '../components/UI.jsx'
 
@@ -104,30 +104,52 @@ export function ExpensesPage() {
 function Schedule({ loan }) {
   const rows = amortization(loan)
   const info = loanInfo(loan)
+  const split = rows.length && rows[0].interest !== undefined
   return (
     <div className="loan-detail">
       <div className="stats compact">
-        <Stat label="Total payable" value={inr(info.totalPayable)} />
-        <Stat label="Total interest" value={inr(info.totalInterest)} />
+        <Stat label="Total payable" value={inr(info.totalPayable)} sub={`${info.tenure} EMIs × ${inr(info.emi)}`} />
+        <Stat label="Total interest" value={info.totalInterest != null ? inr(info.totalInterest) : '—'} sub={info.totalInterest == null ? 'add loan amount to see' : info.rateEstimated ? `≈ ${info.rate}% p.a. (estimated)` : `${info.rate}% p.a.`} />
         <Stat label="Paid so far" value={inr(info.paidAmount)} sub={`${info.paid} EMIs`} />
         <Stat label="Still to pay" value={inr(info.remainingAmount)} sub={`${info.remaining} EMIs`} />
-        <Stat label="Loan ends" value={fmtDate(info.endDate)} />
+        <Stat label="Loan closes" value={fmtDate(info.endDate)} sub={info.debitAccount ? `Debited from ${info.debitAccount}` : ''} />
       </div>
-      {rows.length > 0 ? (
+      {rows.length > 0 && (
         <div className="table-wrap schedule">
           <table>
-            <thead><tr><th>#</th><th>Date</th><th>EMI</th><th>Interest</th><th>Principal</th><th>Balance</th></tr></thead>
+            <thead>
+              <tr><th>#</th><th>Date</th><th>EMI</th>{split && <><th>Interest</th><th>Principal</th></>}<th>{split ? 'Principal left' : 'EMIs left to pay'}</th></tr>
+            </thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.no} className={r.paid ? 'paid' : ''}>
-                  <td>{r.no}</td><td>{fmtDate(r.date)}</td><td className="num">{inr(r.emi)}</td>
-                  <td className="num">{inr(r.interest)}</td><td className="num">{inr(r.principal)}</td><td className="num">{inr(r.balance)}</td>
+                  <td>{r.no}</td><td>{fmtDate(r.date)}{r.paid ? ' ✓' : ''}</td><td className="num">{inr(r.emi)}</td>
+                  {split && <><td className="num">{inr(r.interest)}</td><td className="num">{inr(r.principal)}</td></>}
+                  <td className="num">{inr(r.balance)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      ) : <p className="muted small">Add principal and interest rate to see the full repayment schedule.</p>}
+      )}
+      {!split && <p className="muted small">Add the loan amount (or interest rate) to see the interest/principal split.</p>}
+    </div>
+  )
+}
+
+function LoanPreview(row) {
+  const err = validateLoan(row)
+  if (err) return <div className="note-box">{err}</div>
+  const i = loanInfo(row)
+  return (
+    <div className="preview-box">
+      <b>Calculated:</b>{' '}
+      {inr(i.emi)}/month × {i.tenure} EMIs · <b>{i.paid}</b> paid · <b>{i.remaining}</b> left ({fmtMonths(i.remaining)}) ·
+      first {fmtDate(i.startDate)} · next <b>{fmtDate(i.nextDate)}</b> · closes <b>{fmtDate(i.endDate)}</b> ·
+      still to pay {inr(i.remainingAmount)}
+      {i.outstandingKnown && i.remaining > 0 && <> · principal left ≈ {inr(i.outstanding)}</>}
+      {i.rateEstimated && i.rate > 0 && <> · interest ≈ <b>{i.rate}%</b> p.a. (estimated)</>}
+      {i.totalInterest != null && <> · total interest {inr(i.totalInterest)}</>}
     </div>
   )
 }
@@ -135,32 +157,36 @@ function Schedule({ loan }) {
 export function LoansPage() {
   const { data } = useData()
   const infos = useMemo(() => data.Loans.map((l) => loanInfo(l)), [data.Loans])
-  const active = infos.filter((l) => !l.closed)
+  const active = infos.filter((l) => !l.closed && !l.invalid)
+  const byAccount = {}
+  active.forEach((l) => { const k = l.debitAccount || 'Not set'; byAccount[k] = (byAccount[k] || 0) + l.emi })
   return (
     <EntityPage
       sheet="Loans"
       title="Loans & EMIs"
-      subtitle="Tap a loan to see its full repayment schedule"
+      subtitle="Running or new — enter what you know, the rest is calculated. Tap a loan for its schedule."
       addLabel="Add loan / EMI"
+      preview={LoanPreview}
       sortBy={(a, b) => loanInfo(a).remaining - loanInfo(b).remaining}
       top={
         <>
           <div className="stats">
-            <Stat label="Monthly EMIs" value={inr(active.reduce((a, l) => a + (l.startIdx <= NOW ? l.emi : 0), 0))} />
-            <Stat label="Total outstanding" value={inr(active.reduce((a, l) => a + l.outstanding, 0))} tone="neg" />
-            <Stat label="Still to pay (EMIs)" value={inr(active.reduce((a, l) => a + l.remainingAmount, 0))} />
-            <Stat label="Running loans" value={active.length} />
+            <Stat label="Monthly EMIs" value={inr(active.reduce((a, l) => a + l.emi, 0))} />
+            <Stat label="Still to pay (all EMIs)" value={inr(active.reduce((a, l) => a + l.remainingAmount, 0))} tone="neg" />
+            <Stat label="Running loans" value={active.length} sub={active.length ? `last one closes ${fmtDate(active.reduce((m, l) => (l.endDate > m ? l.endDate : m), active[0].endDate))}` : ''} />
+            <Stat label="EMI debit by account" value={Object.keys(byAccount).length || '—'} sub={Object.entries(byAccount).map(([k, v]) => `${k}: ${inrShort(v)}`).join(' · ')} />
           </div>
           {active.length > 0 && (
             <div className="loan-cards">
               {active.map((l) => (
                 <Card key={l.id} className="loan-card">
                   <div className="row between"><b>{l.name}</b><Badge tone="blue">{l.loanType}</Badge></div>
-                  <div className="muted small">{l.lender}{l.rate ? ` · ${l.rate}% p.a.` : ''}</div>
+                  <div className="muted small">{[l.lender, l.hasRate && l.rate ? `${l.rateEstimated ? '≈' : ''}${l.rate}% p.a.` : null].filter(Boolean).join(' · ')}</div>
                   <div className="big">{inr(l.emi)}<small className="muted"> /month</small></div>
                   <Progress value={l.progress} tone="green" />
                   <div className="row between small"><span>{l.paid}/{l.tenure} paid</span><span>{fmtMonths(l.remaining)} left</span></div>
-                  <div className="row between small muted"><span>Next: {fmtDate(l.nextDate)}</span><span>Ends: {fmtDate(l.endDate)}</span></div>
+                  <div className="row between small muted"><span>Next: {fmtDate(l.nextDate)}</span><span>Closes: {fmtDate(l.endDate)}</span></div>
+                  <div className="small muted">💳 {l.debitAccount || 'Account not set'} · on {l.emiDay}{[1, 21, 31].includes(l.emiDay) ? 'st' : [2, 22].includes(l.emiDay) ? 'nd' : [3, 23].includes(l.emiDay) ? 'rd' : 'th'}</div>
                 </Card>
               ))}
             </div>
@@ -169,11 +195,13 @@ export function LoansPage() {
       }
       extraColumns={[
         { label: 'EMI', render: (r) => <b>{inr(loanInfo(r).emi)}</b> },
-        { label: 'EMI date', render: (r) => { const i = loanInfo(r); return i.emiDay ? `${i.emiDay} of month` : '—' } },
-        { label: 'Paid / total', render: (r) => { const i = loanInfo(r); return `${i.paid}/${i.tenure}` } },
+        { label: 'Debit day', render: (r) => { const i = loanInfo(r); return `${i.emiDay} of month` } },
+        { label: 'From account', render: (r) => r.debitAccount || <span className="muted">—</span> },
+        { label: 'Paid / total', render: (r) => { const i = loanInfo(r); return i.invalid ? '—' : `${i.paid}/${i.tenure}` } },
         { label: 'Remaining', render: (r) => { const i = loanInfo(r); return i.closed ? <Badge tone="green">Closed</Badge> : fmtMonths(i.remaining) } },
         { label: 'Next EMI', render: (r) => fmtDate(loanInfo(r).nextDate) },
-        { label: 'Outstanding', render: (r) => inr(loanInfo(r).outstanding) },
+        { label: 'Closes on', render: (r) => fmtDate(loanInfo(r).endDate) },
+        { label: 'Still to pay', render: (r) => inr(loanInfo(r).remainingAmount) },
       ]}
       detail={(r) => <Schedule loan={r} />}
     />

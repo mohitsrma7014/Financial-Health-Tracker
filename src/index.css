@@ -205,3 +205,6 @@ ul.plain { padding-left: 16px; margin: 6px 0 0; line-height: 1.7; }
 .tl-date { width: 130px; flex-shrink: 0; font-size: 12px; color: var(--muted); padding-top: 2px; }
 .tl-body { flex: 1; }
 @media (max-width: 760px) { .timeline li { flex-wrap: wrap; } .tl-date { width: 100%; } }
+
+.preview-box { background: #f0fdf4; border: 1px solid #bbf7d0; color: #14532d; border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.6; margin-bottom: 14px; }
+.stop-btn { font-size: 12px; color: #b45309; font-weight: 600; }

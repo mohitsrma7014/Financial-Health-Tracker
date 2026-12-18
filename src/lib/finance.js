@@ -209,7 +209,11 @@ export function valueHistory(item, field = 'amount') {
   return rows
 }
 
-/* ---------- Loans / EMIs ---------- */
+/* ---------- Loans / EMIs ----------
+ * Works with whatever the user knows. Running loans: EMI + any two of
+ * (first EMI date, last EMI date, total EMIs, EMIs already paid). Interest rate,
+ * loan amount and outstanding balance are optional; missing values are estimated.
+ */
 
 export function calcEmi(P, annualRate, n) {
   const r = annualRate / 1200
@@ -218,70 +222,151 @@ export function calcEmi(P, annualRate, n) {
   return (P * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1)
 }
 
-export function loanInfo(l, today = new Date()) {
-  const P = num(l.principal)
-  const n = Math.round(num(l.tenureMonths))
-  const rate = num(l.interestRate)
-  const r = rate / 1200
-  let E = num(l.emiAmount)
-  if (!E) E = calcEmi(P, rate, n)
-  const s = parseDate(l.startDate)
+// Annual interest rate (%) implied by principal, EMI and number of EMIs
+export function solveRate(P, E, n) {
+  if (!P || !E || !n || E * n <= P) return 0
+  let lo = 0
+  let hi = 100
+  for (let i = 0; i < 80; i++) {
+    const mid = (lo + hi) / 2
+    if (calcEmi(P, mid, n) > E) hi = mid
+    else lo = mid
+  }
+  return Math.round(((lo + hi) / 2) * 100) / 100
+}
 
-  let paid = 0
-  if (s) {
-    paid = monthIdx(today) - monthIdx(s) + (today.getDate() >= s.getDate() ? 1 : 0)
-    paid = Math.min(Math.max(paid, 0), n)
+// Present value of remaining EMIs (= principal outstanding) at a monthly rate
+const pv = (E, r, k) => (k <= 0 ? 0 : r ? (E * (1 - Math.pow(1 + r, -k))) / r : E * k)
+
+const emiDateIn = (idx, day) => {
+  const y = Math.floor(idx / 12)
+  const m = idx % 12
+  return new Date(y, m, Math.min(day, daysInMonth(y, m)))
+}
+
+export function validateLoan(l) {
+  const has = (k) => l[k] !== '' && l[k] != null
+  if (!has('emiAmount') && !(has('principal') && has('interestRate') && has('tenureMonths')))
+    return 'Enter the monthly EMI (or loan amount + interest rate + tenure so it can be calculated).'
+  const ok = has('endDate') || (has('startDate') && has('tenureMonths')) || (has('paidEmis') && has('tenureMonths'))
+  if (!ok) return 'Enter the last EMI date, OR the first EMI date + total EMIs, OR EMIs paid + total EMIs.'
+  return null
+}
+
+export function loanInfo(l, today = new Date()) {
+  const has = (k) => l[k] !== '' && l[k] != null
+  const t = monthIdx(today)
+  let start = parseDate(l.startDate)
+  let end = parseDate(l.endDate)
+  const emiDay = num(l.emiDay) || (start ? start.getDate() : end ? end.getDate() : 5)
+  const dayIn = (idx) => Math.min(emiDay, daysInMonth(Math.floor(idx / 12), idx % 12))
+  // last month whose EMI has already been debited (as of today)
+  const lastDebitedIdx = today.getDate() >= dayIn(t) ? t : t - 1
+  let n = Math.round(num(l.tenureMonths))
+  let paidGiven = has('paidEmis') ? Math.max(0, Math.round(num(l.paidEmis))) : null
+  let startIdx = start ? monthIdx(start) : null
+  let endIdx = end ? monthIdx(end) : null
+
+  if (!n && startIdx != null && endIdx != null) n = endIdx - startIdx + 1
+  if (!n && endIdx != null && paidGiven != null) n = paidGiven + Math.max(0, endIdx - lastDebitedIdx)
+  if (endIdx == null && n) {
+    if (startIdx != null && paidGiven == null) endIdx = startIdx + n - 1
+    else if (paidGiven != null) endIdx = lastDebitedIdx + (n - paidGiven)
   }
+  if (endIdx != null && n) startIdx = endIdx - n + 1
+  n = Math.max(0, n)
+
+  let paid
+  if (paidGiven != null) paid = Math.min(paidGiven, n)
+  else if (startIdx != null) paid = Math.min(Math.max(0, lastDebitedIdx - startIdx + 1), n)
+  else paid = 0
   const remaining = Math.max(0, n - paid)
-  let outstanding
-  if (P) {
-    outstanding = r
-      ? P * Math.pow(1 + r, paid) - (E * (Math.pow(1 + r, paid) - 1)) / r
-      : P - E * paid
-    outstanding = Math.max(0, outstanding)
-    if (!remaining) outstanding = 0
-  } else {
-    outstanding = E * remaining
-  }
+
+  // money
+  let P = num(l.principal)
+  let E = num(l.emiAmount)
+  let rate = num(l.interestRate)
+  let rateEstimated = false
+  let principalEstimated = false
+  if (!E && P && n) E = calcEmi(P, rate, n)
+  if (!has('interestRate') && P && E && n) { rate = solveRate(P, E, n); rateEstimated = true }
+  const r = rate / 1200
+  if (!P && has('interestRate') && E && n) { P = pv(E, r, n); principalEstimated = true }
+
+  let outstanding = null // principal still owed
+  if (has('outstandingNow')) outstanding = num(l.outstandingNow)
+  else if (P) outstanding = pv(E, r, remaining)
+  if (!remaining) outstanding = 0
+
+  const nextIdx = remaining > 0 && endIdx != null ? endIdx - remaining + 1 : null
 
   return {
     ...l,
     emi: E,
     principal: P,
+    principalEstimated,
     rate,
+    rateEstimated,
+    hasRate: has('interestRate') || rateEstimated,
     tenure: n,
     paid,
     remaining,
-    outstanding,
+    outstanding: outstanding ?? E * remaining, // for totals: principal if known, else EMIs left
+    outstandingKnown: outstanding != null,
     progress: n ? paid / n : 0,
     totalPayable: E * n,
-    totalInterest: P ? Math.max(0, E * n - P) : 0,
+    totalInterest: P ? Math.max(0, E * n - P) : null,
     paidAmount: E * paid,
     remainingAmount: E * remaining,
-    startIdx: s ? monthIdx(s) : null,
-    endIdx: s ? monthIdx(s) + n - 1 : null,
-    emiDay: s ? s.getDate() : null,
-    nextDate: s && remaining > 0 ? addMonths(s, paid) : null,
-    endDate: s && n ? addMonths(s, n - 1) : null,
+    startIdx,
+    endIdx,
+    emiDay,
+    emiDayIn: dayIn,
+    startDate: startIdx != null ? emiDateIn(startIdx, emiDay) : null,
+    nextDate: nextIdx != null ? emiDateIn(nextIdx, emiDay) : null,
+    endDate: endIdx != null ? emiDateIn(endIdx, emiDay) : null,
     closed: n > 0 && remaining === 0,
+    invalid: !n || endIdx == null,
   }
 }
 
 export const loanEmiInMonth = (info, idx) =>
   info.startIdx != null && idx >= info.startIdx && idx <= info.endIdx ? info.emi : 0
 
+// Outstanding after a future month idx (for the forecast)
+export function loanBalanceAt(info, idx, today = new Date()) {
+  if (info.invalid) return 0
+  const lastDebited = today.getDate() >= info.emiDayIn(monthIdx(today)) ? monthIdx(today) : monthIdx(today) - 1
+  const extraPaid = Math.max(0, Math.min(idx, info.endIdx) - lastDebited)
+  const rem = Math.max(0, info.remaining - extraPaid)
+  if (!rem) return 0
+  if (info.outstandingKnown && info.remaining) {
+    // scale using the loan's own rate (or straight-line if unknown)
+    const r = info.rate / 1200
+    return info.principal || info.hasRate ? pv(info.emi, r, rem) * (info.outstanding / (pv(info.emi, r, info.remaining) || 1)) : info.outstanding * (rem / info.remaining)
+  }
+  return info.emi * rem
+}
+
 export function amortization(l) {
   const info = loanInfo(l)
+  if (info.invalid) return []
   const r = info.rate / 1200
-  const s = parseDate(l.startDate)
+  const split = !!info.principal
   let bal = info.principal
   const rows = []
-  if (!bal || !info.tenure) return rows
   for (let k = 0; k < info.tenure; k++) {
-    const interest = bal * r
-    const principal = Math.min(bal, info.emi - interest)
-    bal = Math.max(0, bal - principal)
-    rows.push({ no: k + 1, date: s ? addMonths(s, k) : null, emi: info.emi, interest, principal, balance: bal, paid: k < info.paid })
+    const idx = info.startIdx + k
+    const row = { no: k + 1, date: emiDateIn(idx, info.emiDay), emi: info.emi, paid: k < info.paid }
+    if (split) {
+      const interest = bal * r
+      const principal = Math.min(bal, info.emi - interest)
+      bal = Math.max(0, bal - principal)
+      Object.assign(row, { interest, principal, balance: bal })
+    } else {
+      row.balance = info.emi * (info.tenure - k - 1) // EMIs still to pay after this one
+    }
+    rows.push(row)
   }
   return rows
 }
@@ -370,7 +455,8 @@ export function thisMonth(data, today = new Date()) {
     const info = loanInfo(l, today)
     const v = loanEmiInMonth(info, idx)
     if (!v) return
-    items.push({ kind: 'emi', name: l.name, sub: `EMI · ${l.lender || ''}`, amount: v, day: info.emiDay, done: info.emiDay <= day })
+    const dd = info.emiDayIn(idx)
+    items.push({ kind: 'emi', name: l.name, sub: `EMI · ${l.debitAccount || l.lender || ''}`, amount: v, day: dd, done: dd <= day })
   })
   data.Savings.forEach((s) => {
     const v = contributionInMonth(s, idx)
@@ -442,10 +528,7 @@ export function buildProjection(data, months = 12, today = new Date()) {
       const s = data.Savings[k]
       return b * (1 + num(s.expectedReturn) / 1200) + contributionInMonth(s, idx)
     })
-    debt = loans.reduce((a, l) => {
-      const fake = new Date(Math.floor(idx / 12), idx % 12, 28)
-      return a + loanInfo(l, fake).outstanding
-    }, 0)
+    debt = loans.reduce((a, l) => a + loanBalanceAt(l, idx, today), 0)
 
     const totalIn = income + oneIncome
     const totalOut = expenses + emi + oneExpense
@@ -577,7 +660,7 @@ export function insights(data, today = new Date()) {
   })
 
   // Highest-interest loan
-  const active = s.loans.filter((l) => !l.closed && l.outstanding > 0 && l.rate)
+  const active = s.loans.filter((l) => !l.closed && l.outstanding > 0 && l.rate && l.hasRate)
   if (active.length > 1) {
     const top = [...active].sort((a, b) => b.rate - a.rate)[0]
     tips.push(`Prepay ${top.name} first (${top.rate}% interest, ${inr(top.outstanding)} outstanding) — highest rate = biggest saving.`)

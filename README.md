@@ -9,7 +9,7 @@ It works right away with browser storage, and you can switch to Google Sheets wh
 |---|---|---|
 | **Incomes** | Name, company/source, amount, frequency (monthly / quarterly / half-yearly / yearly / one-time), pay day, start & end date, hike rule (+x% or +₹x every N months, or a decrease) | Current monthly value, next hike date & amount, status (active / upcoming / ending soon / ended) |
 | **Expenses** | Name, category, need/want, amount, frequency, due day, paid via, start/end, change rule | Monthly equivalent, needs vs wants split, next price change |
-| **Loans & EMIs** | Lender, type, principal, rate, tenure, EMI (or auto-calculated), first EMI date | EMIs paid/remaining, next EMI date, end date, outstanding principal, total interest, full amortization schedule |
+| **Loans & EMIs** | Running or new loan; EMI, debit day, **debited-from account**, plus any two of: first EMI date, last EMI/closing date, total EMIs, EMIs already paid. Loan amount, interest rate and outstanding are optional | EMIs paid/remaining, next EMI date, closing date, still to pay, estimated interest rate (from loan amount + EMI), outstanding principal, full schedule, EMI total per account |
 | **Savings** | Type, **where it is saved** (bank/app/platform), current value, monthly contribution, expected return, liquid yes/no, goal | Totals by location, liquid emergency money, goal progress & months to goal |
 | **Irregular** | One-time expenses or income with date, planned/done | Included in the month it falls in |
 

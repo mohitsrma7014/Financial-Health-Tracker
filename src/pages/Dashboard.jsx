@@ -140,7 +140,7 @@ export default function Dashboard({ go }) {
 
       <div className="grid-2">
         <Card title="Running loans" action={<button className="link" onClick={() => go('Loans')}>All EMIs →</button>}>
-          {s.loans.filter((l) => !l.closed).length ? s.loans.filter((l) => !l.closed).map((l) => (
+          {s.loans.filter((l) => !l.closed && !l.invalid).length ? s.loans.filter((l) => !l.closed && !l.invalid).map((l) => (
             <div key={l.id} className="loan-mini">
               <div className="row between">
                 <b>{l.name}</b>
@@ -149,7 +149,7 @@ export default function Dashboard({ go }) {
               <Progress value={l.progress} tone="green" />
               <div className="row between small muted">
                 <span>Next EMI {fmtDate(l.nextDate)}</span>
-                <span>Outstanding {inr(l.outstanding)}</span>
+                <span>{l.debitAccount ? `${l.debitAccount} · ` : ''}Still to pay {inr(l.remainingAmount)}</span>
               </div>
             </div>
           )) : <Empty text="No running loans. 🎉" />}
