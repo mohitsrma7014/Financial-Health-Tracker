@@ -4,6 +4,10 @@ import { useData } from '../context/DataContext.jsx'
 import { monthlyEquivalent, monthIdx, nextChange, nextCredit, recurringInMonth, loanInfo, validateLoan, amortization, monthsToGoal, isActive, parseDate, num } from '../lib/finance.js'
 import { inr, inrShort, fmtDate, fmtMonths, pct } from '../lib/format.js'
 import { Stat, Progress, Badge, Card } from '../components/UI.jsx'
+import {
+  Wallet, CalendarClock, BarChart3, Gift, ArrowDownLeft, ArrowUpRight, ShoppingBag, Heart, CalendarRange,
+  Landmark, CreditCard, Hourglass, PiggyBank, ShieldCheck, Repeat, MapPin, Sparkles, CircleDollarSign,
+} from 'lucide-react'
 
 const NOW = monthIdx(new Date())
 
@@ -34,16 +38,28 @@ export function IncomesPage() {
   return (
     <EntityPage
       sheet="Incomes"
+      card={(r) => {
+        const n = nextCredit(r)
+        const st = parseDate(r.startDate)
+        const at = st && monthIdx(st) > NOW ? monthIdx(st) : NOW
+        return {
+          icon: ArrowDownLeft, tone: 'in', title: r.name,
+          subtitle: [r.source, r.frequency].filter(Boolean).join(' · '),
+          amount: inr(monthlyEquivalent(r, at)), amountTone: 'pos', note: 'avg / month',
+          chips: [statusBadge(r), n && <Badge tone="blue">Next {inrShort(n.amount)} · {fmtDate(n.date)}</Badge>].filter(Boolean),
+          details: [['Next change', changeText(r)], ['Ends', r.endDate ? fmtDate(r.endDate) : 'Ongoing']],
+        }
+      }}
       title="Incomes"
       subtitle="Salary, variable pay, freelance, rent, interest — with credit dates, end dates and hikes"
       addLabel="Add income"
       top={
         <div className="stats">
-          <Stat label="Credited this month" value={inr(thisMonth)} tone="pos" sub="actual cash in this month" />
-          <Stat label="Fixed monthly income" value={inr(fixed)} />
-          <Stat label="Average per month" value={inr(avg)} sub="incl. quarterly/yearly spread out" />
-          <Stat label="Next variable / periodic" value={nextVar ? inr(nextVar.n.amount) : '—'} sub={nextVar ? `${nextVar.i.name} · ${fmtDate(nextVar.n.date)}` : 'none'} />
-          <Stat label="Yearly income" value={inrShort(avg * 12)} />
+          <Stat icon={Wallet} label="Credited this month" value={inr(thisMonth)} tone="pos" sub="actual cash in this month" />
+          <Stat icon={Repeat} tone="brand" label="Fixed monthly income" value={inr(fixed)} />
+          <Stat icon={BarChart3} tone="blue" label="Average per month" value={inr(avg)} sub="incl. quarterly/yearly spread out" />
+          <Stat icon={Gift} tone="amber" label="Next variable / periodic" value={nextVar ? inr(nextVar.n.amount) : '—'} sub={nextVar ? `${nextVar.i.name} · ${fmtDate(nextVar.n.date)}` : 'none'} />
+          <Stat icon={CalendarRange} label="Yearly income" value={inrShort(avg * 12)} />
         </div>
       }
       extraColumns={[
@@ -79,16 +95,23 @@ export function ExpensesPage() {
   return (
     <EntityPage
       sheet="Expenses"
+      card={(r) => ({
+        icon: ArrowUpRight, tone: 'out', title: r.name,
+        subtitle: [r.category, r.frequency !== 'Monthly' ? r.frequency : null, r.dueDay ? `due ${r.dueDay}` : null].filter(Boolean).join(' · '),
+        amount: inr(monthlyEquivalent(r, NOW)), note: 'per month',
+        chips: [<Badge tone={r.needWant === 'Want' ? 'red' : 'brand'}>{r.needWant || 'Need'}</Badge>, statusBadge(r)],
+        details: [['Next change', changeText(r)], ['Paid via', r.paymentMode || '—']],
+      })}
       title="Regular expenses"
       subtitle="Rent, bills, food, subscriptions, insurance — anything that repeats"
       addLabel="Add expense"
       sortBy={(a, b) => monthlyEquivalent(b, NOW) - monthlyEquivalent(a, NOW)}
       top={
         <div className="stats">
-          <Stat label="Monthly expenses" value={inr(total)} />
-          <Stat label="Needs" value={inr(total - wants)} sub={total ? pct((total - wants) / total) : ''} />
-          <Stat label="Wants" value={inr(wants)} sub={total ? pct(wants / total) : ''} />
-          <Stat label="Yearly total" value={inrShort(total * 12)} />
+          <Stat icon={ArrowUpRight} tone="amber" label="Monthly expenses" value={inr(total)} />
+          <Stat icon={ShieldCheck} tone="brand" label="Needs" value={inr(total - wants)} sub={total ? pct((total - wants) / total) : ''} />
+          <Stat icon={Heart} tone="neg" label="Wants" value={inr(wants)} sub={total ? pct(wants / total) : ''} />
+          <Stat icon={CalendarRange} label="Yearly total" value={inrShort(total * 12)} />
         </div>
       }
       extraColumns={[
@@ -137,7 +160,7 @@ function Schedule({ loan }) {
   )
 }
 
-function LoanPreview(row) {
+export function LoanPreview(row) {
   const err = validateLoan(row)
   if (err) return <div className="note-box">{err}</div>
   const i = loanInfo(row)
@@ -163,6 +186,16 @@ export function LoansPage() {
   return (
     <EntityPage
       sheet="Loans"
+      card={(r) => {
+        const i = loanInfo(r)
+        return {
+          icon: Landmark, tone: 'emi', title: r.name,
+          subtitle: [r.lender, r.debitAccount && `from ${r.debitAccount}`].filter(Boolean).join(' · '),
+          amount: inr(i.emi), note: i.closed ? 'closed' : `${i.paid}/${i.tenure} paid`,
+          chips: i.closed ? [<Badge tone="green">Closed</Badge>] : [<Badge tone="blue">Next {fmtDate(i.nextDate)}</Badge>, <Badge>Closes {fmtDate(i.endDate)}</Badge>],
+          details: [['Remaining', fmtMonths(i.remaining)], ['Still to pay', inr(i.remainingAmount)]],
+        }
+      }}
       title="Loans & EMIs"
       subtitle="Running or new — enter what you know, the rest is calculated. Tap a loan for its schedule."
       addLabel="Add loan / EMI"
@@ -171,10 +204,10 @@ export function LoansPage() {
       top={
         <>
           <div className="stats">
-            <Stat label="Monthly EMIs" value={inr(active.reduce((a, l) => a + l.emi, 0))} />
-            <Stat label="Still to pay (all EMIs)" value={inr(active.reduce((a, l) => a + l.remainingAmount, 0))} tone="neg" />
-            <Stat label="Running loans" value={active.length} sub={active.length ? `last one closes ${fmtDate(active.reduce((m, l) => (l.endDate > m ? l.endDate : m), active[0].endDate))}` : ''} />
-            <Stat label="EMI debit by account" value={Object.keys(byAccount).length || '—'} sub={Object.entries(byAccount).map(([k, v]) => `${k}: ${inrShort(v)}`).join(' · ')} />
+            <Stat icon={Landmark} tone="neg" label="Monthly EMIs" value={inr(active.reduce((a, l) => a + l.emi, 0))} />
+            <Stat icon={Hourglass} tone="amber" label="Still to pay (all EMIs)" value={inr(active.reduce((a, l) => a + l.remainingAmount, 0))} />
+            <Stat icon={CalendarClock} tone="blue" label="Running loans" value={active.length} sub={active.length ? `last one closes ${fmtDate(active.reduce((m, l) => (l.endDate > m ? l.endDate : m), active[0].endDate))}` : ''} />
+            <Stat icon={CreditCard} tone="brand" label="EMI debit by account" value={Object.keys(byAccount).length || '—'} sub={Object.entries(byAccount).map(([k, v]) => `${k}: ${inrShort(v)}`).join(' · ')} />
           </div>
           {active.length > 0 && (
             <div className="loan-cards">
@@ -219,16 +252,23 @@ export function SavingsPage() {
   return (
     <EntityPage
       sheet="Savings"
+      card={(r) => ({
+        icon: PiggyBank, tone: 'save', title: r.name,
+        subtitle: [r.type, r.location].filter(Boolean).join(' · '),
+        amount: inr(r.currentBalance), amountTone: 'pos', note: num(r.monthlyContribution) ? `+${inrShort(r.monthlyContribution)}/mo` : null,
+        chips: [r.liquid === 'Yes' && <Badge tone="green">Liquid</Badge>, r.expectedReturn && <Badge>{r.expectedReturn}% p.a.</Badge>,
+          num(r.goalAmount) ? <Badge tone="brand">Goal {inrShort(r.goalAmount)} · {Math.round((num(r.currentBalance) / num(r.goalAmount)) * 100)}%</Badge> : null].filter(Boolean),
+      })}
       title="Savings & investments"
       subtitle="Where your money is kept, how it grows, and progress to goals"
       addLabel="Add saving"
       top={
         <>
           <div className="stats">
-            <Stat label="Total saved" value={inr(total)} tone="pos" />
-            <Stat label="Liquid (emergency usable)" value={inr(liquid)} />
-            <Stat label="Monthly contribution" value={inr(contrib)} />
-            <Stat label="Locations" value={Object.keys(byLoc).length} sub={Object.entries(byLoc).map(([k, v]) => `${k} ${inrShort(v)}`).slice(0, 3).join(' · ')} />
+            <Stat icon={PiggyBank} label="Total saved" value={inr(total)} tone="pos" />
+            <Stat icon={ShieldCheck} tone="blue" label="Liquid (emergency usable)" value={inr(liquid)} />
+            <Stat icon={Repeat} tone="brand" label="Monthly contribution" value={inr(contrib)} />
+            <Stat icon={MapPin} tone="amber" label="Locations" value={Object.keys(byLoc).length} sub={Object.entries(byLoc).map(([k, v]) => `${k} ${inrShort(v)}`).slice(0, 3).join(' · ')} />
           </div>
         </>
       }
@@ -262,16 +302,22 @@ export function OneTimePage() {
   return (
     <EntityPage
       sheet="OneTime"
+      card={(r) => ({
+        icon: r.kind === 'Income' ? ArrowDownLeft : Sparkles, tone: r.kind === 'Income' ? 'in' : 'out', title: r.name,
+        subtitle: [r.category, fmtDate(r.date)].filter(Boolean).join(' · '),
+        amount: `${r.kind === 'Income' ? '+' : '−'}${inr(r.amount)}`, amountTone: r.kind === 'Income' ? 'pos' : '',
+        chips: [<Badge tone={r.status === 'Planned' ? 'blue' : ''}>{r.status || 'Done'}</Badge>],
+      })}
       title="Irregular / one-time"
       subtitle="Unplanned spends, planned big purchases, bonuses, gifts — included in forecasts by date"
       addLabel="Add entry"
       sortBy={(a, b) => String(b.date).localeCompare(String(a.date))}
       top={
         <div className="stats">
-          <Stat label="This month spent" value={inr(sum(thisMonth, 'Expense'))} />
-          <Stat label="This month received" value={inr(sum(thisMonth, 'Income'))} tone="pos" />
-          <Stat label="Planned upcoming spends" value={inr(sum(planned))} sub={`${planned.length} items`} />
-          <Stat label="Last 12 months spent" value={inrShort(data.OneTime.filter((o) => { const d = parseDate(o.date); return d && o.kind !== 'Income' && NOW - monthIdx(d) < 12 && monthIdx(d) <= NOW }).reduce((a, o) => a + num(o.amount), 0))} />
+          <Stat icon={ShoppingBag} tone="amber" label="This month spent" value={inr(sum(thisMonth, 'Expense'))} />
+          <Stat icon={ArrowDownLeft} label="This month received" value={inr(sum(thisMonth, 'Income'))} tone="pos" />
+          <Stat icon={CalendarClock} tone="blue" label="Planned upcoming spends" value={inr(sum(planned))} sub={`${planned.length} items`} />
+          <Stat icon={CalendarRange} label="Last 12 months spent" value={inrShort(data.OneTime.filter((o) => { const d = parseDate(o.date); return d && o.kind !== 'Income' && NOW - monthIdx(d) < 12 && monthIdx(d) <= NOW }).reduce((a, o) => a + num(o.amount), 0))} />
         </div>
       }
     />

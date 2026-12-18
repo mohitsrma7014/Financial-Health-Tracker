@@ -4,9 +4,13 @@ import { useData } from '../context/DataContext.jsx'
 import { buildProjection } from '../lib/finance.js'
 import { inr, inrShort } from '../lib/format.js'
 import { Card, Stat, Badge } from '../components/UI.jsx'
+import { useTheme, SERIES } from '../lib/theme.jsx'
+import { ChartTooltip } from './Dashboard.jsx'
+import { Wallet, PiggyBank, Landmark, AlertTriangle, ArrowDownLeft } from 'lucide-react'
 
 export default function Projection() {
   const { data } = useData()
+  const { c } = useTheme()
   const [months, setMonths] = useState(12)
   const rows = useMemo(() => buildProjection(data, months), [data, months])
   const last = rows[rows.length - 1] || {}
@@ -30,32 +34,49 @@ export default function Projection() {
       </div>
 
       <div className="stats">
-        <Stat label={`Total income (${months}m)`} value={inrShort(totalIn)} tone="pos" />
-        <Stat label="Free cash accumulated" value={inrShort(last.cum)} tone={last.cum >= 0 ? 'pos' : 'neg'} sub="after expenses, EMIs & savings" />
-        <Stat label="Savings value at end" value={inrShort(last.savings)} sub="with expected returns" />
-        <Stat label="Debt left at end" value={inrShort(last.debt)} />
-        <Stat label="Negative months" value={neg.length} tone={neg.length ? 'neg' : 'pos'} sub={worst ? `Tightest: ${worst.label}` : ''} />
+        <Stat icon={ArrowDownLeft} label={`Total income (${months}m)`} value={inrShort(totalIn)} tone="pos" />
+        <Stat icon={Wallet} label="Free cash accumulated" value={inrShort(last.cum)} tone={last.cum >= 0 ? 'pos' : 'neg'} sub="after expenses, EMIs & savings" />
+        <Stat icon={PiggyBank} tone="brand" label="Savings value at end" value={inrShort(last.savings)} sub="with expected returns" />
+        <Stat icon={Landmark} tone="amber" label="Debt left at end" value={inrShort(last.debt)} />
+        <Stat icon={AlertTriangle} label="Negative months" value={neg.length} tone={neg.length ? 'neg' : 'pos'} sub={worst ? `Tightest: ${worst.label}` : ''} />
       </div>
 
       <Card title="Cash flow & growth">
         <ResponsiveContainer width="100%" height={320}>
           <ComposedChart data={rows} margin={{ left: 0, right: 8, top: 8 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
-            <XAxis dataKey="label" fontSize={11} tickLine={false} />
-            <YAxis tickFormatter={inrShort} fontSize={11} width={60} tickLine={false} axisLine={false} />
-            <Tooltip formatter={(v) => inr(v)} />
-            <Legend wrapperStyle={{ fontSize: 12 }} />
-            <ReferenceLine y={0} stroke="#94a3b8" />
-            <Bar dataKey="net" name="Free cash (month)" fill="#0ea5e9" radius={[4, 4, 0, 0]} />
-            <Line dataKey="cum" name="Free cash (cumulative)" stroke="#10b981" strokeWidth={2} dot={false} />
-            <Line dataKey="savings" name="Savings value" stroke="#4f46e5" strokeWidth={2} dot={false} />
-            <Line dataKey="debt" name="Debt outstanding" stroke="#ef4444" strokeWidth={2} dot={false} strokeDasharray="5 4" />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={c.grid} />
+            <XAxis dataKey="label" fontSize={11} tickLine={false} axisLine={false} stroke={c.axis} />
+            <YAxis tickFormatter={inrShort} fontSize={11} width={56} tickLine={false} axisLine={false} stroke={c.axis} />
+            <Tooltip content={<ChartTooltip />} cursor={{ fill: c.grid, opacity: 0.5 }} />
+            <Legend wrapperStyle={{ fontSize: 12 }} iconType="circle" iconSize={8} />
+            <ReferenceLine y={0} stroke={c.axis} />
+            <Bar dataKey="net" name="Free cash (month)" fill={SERIES.net} radius={[5, 5, 0, 0]} maxBarSize={26} />
+            <Line dataKey="cum" name="Free cash (cumulative)" stroke={SERIES.income} strokeWidth={2.5} dot={false} />
+            <Line dataKey="savings" name="Savings value" stroke={SERIES.save} strokeWidth={2.5} dot={false} />
+            <Line dataKey="debt" name="Debt outstanding" stroke={SERIES.emi} strokeWidth={2} dot={false} strokeDasharray="5 4" />
           </ComposedChart>
         </ResponsiveContainer>
       </Card>
 
       <Card title="Month by month">
-        <div className="table-wrap">
+        <div className="month-cards only-mobile">
+          {rows.map((r, i) => (
+            <div key={r.idx} className={`month-card ${i === 0 ? 'current' : ''}`}>
+              <div className="row between">
+                <b>{r.label}{i === 0 && <Badge tone="brand">now</Badge>}</b>
+                <b className={`num ${r.net < 0 ? 'neg' : 'pos'}`}>{r.net >= 0 ? '+' : ''}{inr(r.net)}</b>
+              </div>
+              <div className="mc-grid num">
+                <div><span>In</span>{inrShort(r.totalIn)}</div>
+                <div><span>Spend + EMI</span>{inrShort(r.totalOut)}</div>
+                <div><span>Saved</span>{inrShort(r.contrib)}</div>
+              </div>
+              {r.events.length > 0 && <div className="small muted" style={{ marginTop: 8 }}>{r.events.map((e) => e.name).join(' · ')}</div>}
+              <div className="small muted" style={{ marginTop: 6 }}>Running total {inr(r.cum)}</div>
+            </div>
+          ))}
+        </div>
+        <div className="table-wrap only-desktop">
           <table>
             <thead>
               <tr>

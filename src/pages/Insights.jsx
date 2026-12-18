@@ -3,13 +3,15 @@ import { useData } from '../context/DataContext.jsx'
 import { insights } from '../lib/finance.js'
 import { inr, pct } from '../lib/format.js'
 import { Card, Progress } from '../components/UI.jsx'
+import { Gauge, Scale } from 'lucide-react'
 
-export function ScoreRing({ score, grade, size = 132 }) {
-  const color = score >= 80 ? '#10b981' : score >= 65 ? '#22c55e' : score >= 45 ? '#f59e0b' : '#ef4444'
+export function ScoreRing({ score, grade, size = 132, onDark }) {
+  const color = score >= 80 ? '#12b76a' : score >= 65 ? '#4ade80' : score >= 45 ? '#f79009' : '#f04438'
+  const track = onDark ? 'rgba(255,255,255,0.2)' : 'var(--track)'
   return (
-    <div className="ring" style={{ width: size, height: size, background: `conic-gradient(${color} ${score * 3.6}deg, #e5e7eb 0deg)` }}>
+    <div className="ring" style={{ width: size, height: size, background: `conic-gradient(${color} ${score * 3.6}deg, ${track} 0deg)` }}>
       <div className="ring-inner">
-        <strong style={{ color }}>{score}</strong>
+        <strong style={{ color: onDark ? '#fff' : color, fontSize: size < 120 ? 26 : 32 }}>{score}</strong>
         <small>{grade}</small>
       </div>
     </div>
@@ -38,7 +40,7 @@ export default function Insights() {
       </div>
 
       <div className="grid-2">
-        <Card title="Health score">
+        <Card title="Health score" icon={Gauge}>
           <div className="health-mini">
             <ScoreRing score={ins.score} grade={ins.grade} size={160} />
             <div className="small muted">
@@ -54,7 +56,7 @@ export default function Insights() {
           </div>
         </Card>
 
-        <Card title="50 / 30 / 20 check">
+        <Card title="50 / 30 / 20 check" icon={Scale}>
           {rule.map((r) => (
             <div key={r.label} className="rule-row">
               <div className="row between">

@@ -432,51 +432,50 @@ export function snapshot(data, today = new Date()) {
   }
 }
 
-/* ---------- This month: done vs pending ---------- */
+/* ---------- Cash events by month (this month, upcoming) ---------- */
 
-export function thisMonth(data, today = new Date()) {
-  const idx = monthIdx(today)
-  const day = today.getDate()
+// All money movements in month idx, with exact dates where known
+export function monthItems(data, idx) {
+  const y = Math.floor(idx / 12)
+  const m = idx % 12
   const items = []
-
+  const at = (d) => (d ? new Date(y, m, d) : null)
   data.Incomes.forEach((i) => {
     const v = recurringInMonth(i, idx, idx)
-    if (!v) return
-    const d = creditDay(i, 'payDay', today.getFullYear(), today.getMonth())
-    items.push({ kind: 'in', name: i.name, sub: i.source, amount: v, day: d, done: d ? d <= day : null })
+    if (v) items.push({ kind: 'in', name: i.name, sub: i.source || i.category, amount: v, date: at(creditDay(i, 'payDay', y, m)) })
   })
   data.Expenses.forEach((e) => {
     const v = recurringInMonth(e, idx, idx)
-    if (!v) return
-    const d = creditDay(e, 'dueDay', today.getFullYear(), today.getMonth())
-    items.push({ kind: 'out', name: e.name, sub: e.category, amount: v, day: d, done: d ? d <= day : null })
+    if (v) items.push({ kind: 'out', name: e.name, sub: e.category, amount: v, date: at(creditDay(e, 'dueDay', y, m)) })
   })
   data.Loans.forEach((l) => {
-    const info = loanInfo(l, today)
+    const info = loanInfo(l)
     const v = loanEmiInMonth(info, idx)
-    if (!v) return
-    const dd = info.emiDayIn(idx)
-    items.push({ kind: 'emi', name: l.name, sub: `EMI · ${l.debitAccount || l.lender || ''}`, amount: v, day: dd, done: dd <= day })
+    if (v) items.push({ kind: 'emi', name: l.name, sub: `EMI${l.debitAccount ? ' · ' + l.debitAccount : l.lender ? ' · ' + l.lender : ''}`, amount: v, date: at(info.emiDayIn(idx)) })
   })
   data.Savings.forEach((s) => {
     const v = contributionInMonth(s, idx)
-    if (!v) return
-    items.push({ kind: 'save', name: s.name, sub: `Saving · ${s.location || ''}`, amount: v, day: null, done: null })
+    if (v) items.push({ kind: 'save', name: s.name, sub: `Saving${s.location ? ' · ' + s.location : ''}`, amount: v, date: null })
   })
   data.OneTime.forEach((o) => {
     const d = parseDate(o.date)
     if (!d || monthIdx(d) !== idx) return
-    items.push({
-      kind: o.kind === 'Income' ? 'in' : 'out', name: o.name, sub: `One-time · ${o.category || ''}`,
-      amount: num(o.amount), day: d.getDate(), done: o.status === 'Done' || d.getDate() <= day,
-    })
+    items.push({ kind: o.kind === 'Income' ? 'in' : 'out', name: o.name, sub: `One-time · ${o.category || ''}`, amount: num(o.amount), date: d, oneTime: true, status: o.status })
   })
+  return items.sort((a, b) => (a.date ? a.date.getDate() : 99) - (b.date ? b.date.getDate() : 99))
+}
 
-  items.sort((a, b) => (a.day ?? 99) - (b.day ?? 99))
+export function thisMonth(data, today = new Date()) {
+  const idx = monthIdx(today)
+  const day = today.getDate()
+  const items = monthItems(data, idx).map((i) => ({
+    ...i,
+    day: i.date ? i.date.getDate() : null,
+    done: i.oneTime && i.status === 'Done' ? true : i.date ? i.date.getDate() <= day : null,
+  }))
   const out = items.filter((i) => i.kind !== 'in')
   const sum = (arr) => arr.reduce((a, i) => a + i.amount, 0)
   const lastDay = daysInMonth(today.getFullYear(), today.getMonth())
-
   return {
     items,
     daysLeft: lastDay - day,
@@ -484,7 +483,22 @@ export function thisMonth(data, today = new Date()) {
     incomePending: sum(items.filter((i) => i.kind === 'in' && i.done === false)),
     outTotal: sum(out),
     outPending: sum(out.filter((i) => i.done !== true)),
+    spendTotal: sum(out.filter((i) => i.kind !== 'save')),
+    saveTotal: sum(out.filter((i) => i.kind === 'save')),
   }
+}
+
+// Dated money movements in the next `days` days (today included)
+export function upcoming(data, days = 30, today = new Date()) {
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  const end = new Date(start.getTime() + days * 86400000)
+  const out = []
+  for (let idx = monthIdx(start); idx <= monthIdx(end); idx++) {
+    monthItems(data, idx).forEach((i) => {
+      if (i.date && i.date >= start && i.date <= end && !(i.oneTime && i.status === 'Done')) out.push(i)
+    })
+  }
+  return out.sort((a, b) => a.date - b.date)
 }
 
 /* ---------- Monthly projection ---------- */

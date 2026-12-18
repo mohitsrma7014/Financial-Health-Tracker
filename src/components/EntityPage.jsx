@@ -2,7 +2,8 @@ import { Fragment, useMemo, useState } from 'react'
 import { useData } from '../context/DataContext.jsx'
 import { schemas, defaults } from '../lib/schemas.js'
 import { inr, fmtDate } from '../lib/format.js'
-import { Card, Modal, Empty } from './UI.jsx'
+import { Card, Modal, Empty, SearchBox } from './UI.jsx'
+import { Plus, Pencil, Trash2, TrendingUp as ChangeIcon, CircleStop, ChevronDown, Inbox } from 'lucide-react'
 import { RevisionForm, History } from './Revisions.jsx'
 import { REVISABLE, validateLoan } from '../lib/finance.js'
 
@@ -120,7 +121,7 @@ export function EntityForm({ sheet, initial, onDone, onRecord, preview }) {
  * top: element rendered above the table (summary cards)
  * detail: (row) => element shown when a row is expanded
  */
-export default function EntityPage({ sheet, title, subtitle, addLabel, extraColumns = [], top, detail, sortBy, preview }) {
+export default function EntityPage({ sheet, title, subtitle, addLabel, extraColumns = [], top, detail, sortBy, preview, card }) {
   const { data, remove } = useData()
   const [editing, setEditing] = useState(null)
   const [q, setQ] = useState('')
@@ -145,6 +146,23 @@ export default function EntityPage({ sheet, title, subtitle, addLabel, extraColu
     return v || '—'
   }
 
+  const actions = (r, compact) => (
+    <>
+      {revisable && (
+        <button className="icon-btn change-btn" title="Record a change from a date (hike, price change…)" onClick={() => setRevising(r)}>
+          <ChangeIcon size={14} />{compact ? 'Change' : 'Change'}{r._revs?.length ? <sup>{r._revs.length}</sup> : null}
+        </button>
+      )}
+      {canStop && !r.endDate && (
+        <button className="icon-btn stop-btn" title="Stop it from a date (it ended / you cancelled it)" onClick={() => setStopping(r)}>
+          <CircleStop size={14} />Stop
+        </button>
+      )}
+      <button className="icon-btn" title="Edit" onClick={() => setEditing(r)}><Pencil size={14} />{compact && 'Edit'}</button>
+      <button className="icon-btn danger" title="Delete" onClick={() => confirm(`Delete "${r.name}"?`) && remove(sheet, r.id)}><Trash2 size={14} />{compact && 'Delete'}</button>
+    </>
+  )
+
   return (
     <div className="page">
       <div className="page-head">
@@ -152,56 +170,80 @@ export default function EntityPage({ sheet, title, subtitle, addLabel, extraColu
           <h1>{title}</h1>
           {subtitle && <p className="muted">{subtitle}</p>}
         </div>
-        <button className="btn" onClick={() => setEditing({})}>+ {addLabel || 'Add'}</button>
+        <button className="btn" onClick={() => setEditing({})}><Plus size={16} />{addLabel || 'Add'}</button>
       </div>
 
       {top}
 
       <Card
         title={`${data[sheet].length} entr${data[sheet].length === 1 ? 'y' : 'ies'}`}
-        action={<input className="search" placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} />}
+        action={data[sheet].length > 3 && <SearchBox value={q} onChange={setQ} />}
       >
         {rows.length === 0 ? (
-          <Empty text={q ? 'No matches.' : 'Nothing added yet.'} action={!q && <button className="btn" onClick={() => setEditing({})}>+ {addLabel || 'Add'}</button>} />
+          <Empty icon={Inbox} text={q ? 'No matches.' : 'Nothing added yet.'} action={!q && <button className="btn" onClick={() => setEditing({})}><Plus size={16} />{addLabel || 'Add'}</button>} />
         ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  {cols.map((c) => <th key={c.key}>{revisable && c.key === 'amount' ? 'Start amount' : c.label.replace(' (₹)', '')}</th>)}
-                  {extraColumns.map((c) => <th key={c.label}>{c.label}</th>)}
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <Fragment key={r.id}>
-                    <tr className={detailFn ? 'clickable' : ''} title={detailFn ? 'Click to see details & history' : undefined} onClick={() => detailFn && setOpen(open === r.id ? null : r.id)}>
-                      {cols.map((c) => <td key={c.key} className={c.table === 'money' ? 'num' : ''}>{show(c, r[c.key])}</td>)}
-                      {extraColumns.map((c) => <td key={c.label}>{c.render(r)}</td>)}
-                      <td className="row-actions" onClick={(e) => e.stopPropagation()}>
-                        {revisable && (
-                          <button className="icon-btn change-btn" title="Record a change from a date (hike, price change…)" onClick={() => setRevising(r)}>
-                            ⇡ Change{r._revs?.length ? <sup>{r._revs.length}</sup> : null}
-                          </button>
-                        )}
-                        {canStop && !r.endDate && (
-                          <button className="icon-btn stop-btn" title="Stop it from a date (it ended / you cancelled it)" onClick={() => setStopping(r)}>⏹ Stop</button>
-                        )}
-                        <button className="icon-btn" title="Edit" onClick={() => setEditing(r)}>✎</button>
-                        <button className="icon-btn danger" title="Delete" onClick={() => confirm(`Delete "${r.name}"?`) && remove(sheet, r.id)}>🗑</button>
-                      </td>
-                    </tr>
-                    {detailFn && open === r.id && (
-                      <tr className="detail-row">
-                        <td colSpan={cols.length + extraColumns.length + 1}>{detailFn(r)}</td>
+          <>
+            {/* Desktop: table */}
+            <div className="table-wrap only-desktop">
+              <table>
+                <thead>
+                  <tr>
+                    {cols.map((c) => <th key={c.key} className={c.table === 'money' ? 'num' : ''}>{revisable && c.key === 'amount' ? 'Start amount' : c.label.replace(' (₹)', '')}</th>)}
+                    {extraColumns.map((c) => <th key={c.label}>{c.label}</th>)}
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <Fragment key={r.id}>
+                      <tr className={`${detailFn ? 'clickable' : ''} ${open === r.id ? 'open' : ''}`} title={detailFn ? 'Click to see details & history' : undefined} onClick={() => detailFn && setOpen(open === r.id ? null : r.id)}>
+                        {cols.map((c, i) => <td key={c.key} className={c.table === 'money' ? 'num' : i === 0 ? 'name-cell' : ''}>{show(c, r[c.key])}</td>)}
+                        {extraColumns.map((c) => <td key={c.label}>{c.render(r)}</td>)}
+                        <td className="row-actions" onClick={(e) => e.stopPropagation()}>{actions(r, false)}</td>
                       </tr>
+                      {detailFn && open === r.id && (
+                        <tr className="detail-row">
+                          <td colSpan={cols.length + extraColumns.length + 1}>{detailFn(r)}</td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile: tappable cards */}
+            <div className="item-list only-mobile">
+              {rows.map((r) => {
+                const c = card ? card(r) : { title: r.name, subtitle: r.category }
+                const isOpen = open === r.id
+                return (
+                  <div key={r.id} className="item">
+                    <div className="item-main" onClick={() => setOpen(isOpen ? null : r.id)}>
+                      <span className={`item-avatar ${c.tone || ''}`}>{c.icon ? <c.icon size={18} /> : (r.name || '?').slice(0, 1).toUpperCase()}</span>
+                      <div className="grow">
+                        <div className="item-title">{c.title}</div>
+                        {c.subtitle && <div className="item-sub">{c.subtitle}</div>}
+                      </div>
+                      <div className="item-right">
+                        {c.amount != null && <div className={`item-amount ${c.amountTone || ''}`}>{c.amount}</div>}
+                        {c.note && <div className="item-note">{c.note}</div>}
+                      </div>
+                      <ChevronDown size={16} className="muted" style={{ transform: isOpen ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }} />
+                    </div>
+                    {c.chips?.length > 0 && <div className="item-chips">{c.chips.map((ch, i) => <span key={i}>{ch}</span>)}</div>}
+                    {isOpen && (
+                      <div className="item-expand">
+                        {c.details && <div className="kv" style={{ marginBottom: 12 }}>{c.details.map(([k, v]) => <div key={k}><span>{k}</span>{v}</div>)}</div>}
+                        {detailFn && detailFn(r)}
+                        <div className="item-actions">{actions(r, true)}</div>
+                      </div>
                     )}
-                  </Fragment>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                  </div>
+                )
+              })}
+            </div>
+          </>
         )}
       </Card>
 
