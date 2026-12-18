@@ -465,14 +465,26 @@ export function monthItems(data, idx) {
   return items.sort((a, b) => (a.date ? a.date.getDate() : 99) - (b.date ? b.date.getDate() : 99))
 }
 
-export function thisMonth(data, today = new Date()) {
+// Which dated dues have been ticked as paid (Payments tab)
+const paidIds = (data) => new Set((data.Payments || []).map((p) => String(p.id)))
+const isPaid = (set, i) => !!(i.id && i.date && set.has(paymentId(i.id, i.date)))
+// EMIs / bills / planned one-time spends are tracked with paid ticks
+const isTracked = (i) => i.kind === 'emi' || (i.kind === 'out' && (i.sheet === 'Expenses' || (i.sheet === 'OneTime' && i.status === 'Planned')))
+
+export function thisMonth(data, today = new Date(), { since } = {}) {
   const idx = monthIdx(today)
   const day = today.getDate()
-  const items = monthItems(data, idx).map((i) => ({
-    ...i,
-    day: i.date ? i.date.getDate() : null,
-    done: i.oneTime && i.status === 'Done' ? true : i.date ? i.date.getDate() <= day : null,
-  }))
+  const paid = paidIds(data)
+  const from = parseDate(since)
+  const items = monthItems(data, idx).map((i) => {
+    const ticked = isPaid(paid, i)
+    let done
+    if (ticked || (i.oneTime && i.status === 'Done')) done = true
+    // tracked dues since the tracking date stay pending until ticked, even if the date has passed
+    else if (from && i.date && i.date >= from && isTracked(i)) done = false
+    else done = i.date ? i.date.getDate() <= day : null
+    return { ...i, paid: ticked, day: i.date ? i.date.getDate() : null, done }
+  })
   const out = items.filter((i) => i.kind !== 'in')
   const sum = (arr) => arr.reduce((a, i) => a + i.amount, 0)
   const lastDay = daysInMonth(today.getFullYear(), today.getMonth())
@@ -493,9 +505,10 @@ export function upcoming(data, days = 30, today = new Date()) {
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate())
   const end = new Date(start.getTime() + days * 86400000)
   const out = []
+  const paid = paidIds(data)
   for (let idx = monthIdx(start); idx <= monthIdx(end); idx++) {
     monthItems(data, idx).forEach((i) => {
-      if (i.date && i.date >= start && i.date <= end && !(i.oneTime && i.status === 'Done')) out.push(i)
+      if (i.date && i.date >= start && i.date <= end && !(i.oneTime && i.status === 'Done')) out.push({ ...i, paid: isPaid(paid, i) })
     })
   }
   return out.sort((a, b) => a.date - b.date)

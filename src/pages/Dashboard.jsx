@@ -11,6 +11,7 @@ import { useTheme, SERIES, PALETTE } from '../lib/theme.jsx'
 import { Card, Stat, Progress, Empty, Badge, DateChip } from '../components/UI.jsx'
 import { ScoreRing } from './Insights.jsx'
 import { DuesCard } from '../components/Dues.jsx'
+import { usePrefs } from '../lib/prefs.jsx'
 
 export { PALETTE }
 
@@ -35,8 +36,10 @@ export default function Dashboard({ go, onAdd }) {
   const { data } = useData()
   const { c } = useTheme()
   const ins = useMemo(() => insights(data), [data])
-  const tm = useMemo(() => thisMonth(data), [data])
+  const { prefs } = usePrefs()
+  const tm = useMemo(() => thisMonth(data, new Date(), { since: prefs.duesSince }), [data, prefs.duesSince])
   const next30 = useMemo(() => upcoming(data, 30), [data])
+  const next30Open = next30.filter((i) => !i.paid)
   const [range, setRange] = useState(12)
   const { s } = ins
   const proj = ins.proj.slice(0, range)
@@ -151,7 +154,7 @@ export default function Dashboard({ go, onAdd }) {
           </div>
         </Card>
 
-        <Card title="Next 30 days" icon={CalendarDays} action={<Badge tone="brand">{next30.length} items</Badge>}>
+        <Card title="Next 30 days" icon={CalendarDays} action={<Badge tone="brand">{next30Open.length} to come{next30.length > next30Open.length ? ` · ${next30.length - next30Open.length} paid` : ''}</Badge>}>
           {next30.length ? (
             <ul className="timeline-list" style={{ maxHeight: 360, overflowY: 'auto' }}>
               {next30.map((i, k) => {
@@ -162,13 +165,16 @@ export default function Dashboard({ go, onAdd }) {
                 return (
                   <li key={k} style={{ display: 'contents' }}>
                     {sep && k > 0 && <div className="month-sep">{i.date.toLocaleDateString('en-IN', { month: 'long' })}</div>}
-                    <div className="tl-item">
+                    <div className={`tl-item ${i.paid ? 'is-paid' : ''}`}>
                       <DateChip date={i.date} />
                       <div className="grow">
                         <div className="item-title">{i.name}</div>
                         <div className="item-sub row gap" style={{ gap: 5 }}><Icon size={12} />{i.sub}</div>
                       </div>
-                      <b className={`num ${i.kind === 'in' ? 'pos' : ''}`}>{i.kind === 'in' ? '+' : '−'}{inrShort(i.amount)}</b>
+                      <div className="item-right">
+                        <b className={`num ${i.kind === 'in' ? 'pos' : ''}`}>{i.kind === 'in' ? '+' : '−'}{inrShort(i.amount)}</b>
+                        {i.paid && <div className="due-when paid">✓ Paid</div>}
+                      </div>
                     </div>
                   </li>
                 )

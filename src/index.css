@@ -468,3 +468,5 @@ ul.plain { padding-left: 16px; margin: 6px 0 0; line-height: 1.7; }
 .diff-table td, .diff-table th { padding: 8px 10px; }
 .snap-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .snap-row:last-child { border-bottom: 0; }
+.tl-item.is-paid { opacity: 0.6; }
+.tl-item.is-paid .item-title, .tl-item.is-paid .item-right b { text-decoration: line-through; }
