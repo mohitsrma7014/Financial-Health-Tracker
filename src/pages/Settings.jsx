@@ -1,97 +1,161 @@
 import { useRef, useState } from 'react'
+import {
+  Cloud, BookOpen, BellRing, ShieldCheck, Database, Upload, Download, RotateCcw, FileJson, FlaskConical, RefreshCw, Archive, Trash2, Unplug,
+} from 'lucide-react'
 import { useData } from '../context/DataContext.jsx'
-import { getConfig, setConfig, ping, getAll, countRows, browserData, uploadBrowserToSheet, downloadSheetToBrowser } from '../lib/api.js'
+import { usePrefs } from '../lib/prefs.jsx'
+import * as api from '../lib/api.js'
 import { sampleData } from '../lib/sample.js'
-import { Card, Badge } from '../components/UI.jsx'
+import { fmtDate } from '../lib/format.js'
+import { Card, Badge, Modal } from '../components/UI.jsx'
+
+const LABEL = { Incomes: 'Incomes', Expenses: 'Expenses', Loans: 'Loans', Savings: 'Savings', OneTime: 'One-time', Revisions: 'Change history', Payments: 'Paid marks' }
+const when = (iso) => new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+// Ask the user to type a word before a destructive action
+const typed = (msg, word = 'REPLACE') => (prompt(`${msg}\n\nType ${word} to continue:`) || '').trim().toUpperCase() === word
+
+function Switch({ on, onChange }) {
+  return <button type="button" className={`switch ${on ? 'on' : ''}`} onClick={() => onChange(!on)} aria-pressed={on} />
+}
+
+/** Review exactly what an upload would add/update before writing anything */
+function UploadReview({ plan, onClose, onDone }) {
+  const sheets = api.USER_SHEETS.filter((s) => plan[s].add.length || plan[s].update.length)
+  const [sel, setSel] = useState(() => Object.fromEntries(sheets.map((s) => [s, true])))
+  const [busy, setBusy] = useState(false)
+  const skipped = api.USER_SHEETS.reduce((a, s) => a + plan[s].skippedDeleted, 0)
+  const go = async () => {
+    setBusy(true)
+    try {
+      const total = await api.applyUpload(plan, sheets.filter((s) => sel[s]))
+      onDone(`✅ Uploaded. The sheet now has ${total} entries. The browser copy was put aside so it can't merge again.`)
+    } catch (e) {
+      onDone(`❌ Upload failed: ${e.message}`)
+    }
+  }
+  return (
+    <Modal title="Review upload to Google Sheet" onClose={onClose} wide>
+      {sheets.length === 0 ? (
+        <p>Nothing new to upload. Everything in this browser is already in the sheet{skipped ? ` (${skipped} item(s) you deleted earlier were skipped)` : ''}.</p>
+      ) : (
+        <>
+          <p className="small muted" style={{ marginTop: 0 }}>
+            Only <b>new</b> items and items <b>edited more recently</b> in this browser are uploaded. Nothing in the sheet is deleted, and a restore point is saved first.
+          </p>
+          <div className="table-wrap">
+            <table className="diff-table">
+              <thead><tr><th /><th>Type</th><th className="num">New</th><th className="num">Newer</th><th>Examples</th></tr></thead>
+              <tbody>
+                {sheets.map((s) => (
+                  <tr key={s}>
+                    <td><input type="checkbox" checked={sel[s]} onChange={(e) => setSel({ ...sel, [s]: e.target.checked })} /></td>
+                    <td><b>{LABEL[s]}</b></td>
+                    <td className="num">{plan[s].add.length}</td>
+                    <td className="num">{plan[s].update.length}</td>
+                    <td className="small muted">{[...plan[s].add, ...plan[s].update].map((r) => r.name || r.effectiveDate || r.dueDate).filter(Boolean).slice(0, 4).join(', ')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {skipped > 0 && <p className="note-box" style={{ marginTop: 12 }}>{skipped} item(s) were deleted earlier and will <b>not</b> come back.</p>}
+          <div className="form-actions" style={{ marginTop: 14 }}>
+            <button className="btn ghost" onClick={onClose}>Cancel</button>
+            <button className="btn" disabled={busy || !sheets.some((s) => sel[s])} onClick={go}><Upload size={15} />Upload selected</button>
+          </div>
+        </>
+      )}
+    </Modal>
+  )
+}
 
 export default function Settings() {
   const { raw: data, mode, reload, replaceAll } = useData()
-  const [cfg, setCfg] = useState(getConfig())
+  const { prefs, update } = usePrefs()
+  const [cfg, setCfg] = useState(api.getConfig())
   const [msg, setMsg] = useState('')
+  const [plan, setPlan] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [, force] = useState(0)
   const fileRef = useRef()
+  const localCount = api.countRows(api.browserData())
+  const archive = api.browserArchive()
+  const snaps = api.listSnapshots()
+  const notifSupported = typeof Notification !== 'undefined'
+
+  const review = async () => {
+    setBusy(true)
+    try { setPlan(await api.planUpload()) } catch (e) { setMsg(`❌ ${e.message}`) } finally { setBusy(false) }
+  }
 
   const connect = async () => {
-    setConfig(cfg)
-    if (!cfg.url) {
-      setMsg('Switched to local (browser) storage.')
-      return reload()
-    }
+    api.setConfig(cfg)
+    if (!cfg.url) { setMsg('Switched to browser storage.'); return reload() }
     setMsg('Testing connection…')
     try {
-      const r = await ping()
-      setMsg(`✅ Connected to "${r.sheet}".`)
-      // Sheet empty but this browser has data from before? Offer to upload it.
-      const local = countRows(browserData())
-      const remote = countRows(await getAll())
-      if (local && !remote && confirm(`Your Google Sheet is empty, but this browser has ${local} saved entries (incomes, expenses, loans…).\n\nUpload them to the Google Sheet now?`)) {
-        setMsg('Uploading your data to Google Sheets…')
-        const u = await uploadBrowserToSheet()
-        setMsg(`✅ Connected to "${r.sheet}" and uploaded ${u.uploaded} entries.`)
-      }
-      reload()
+      const r = await api.ping()
+      setMsg(`✅ Connected to "${r.sheet}".${r.version >= 2 ? '' : ' ⚠️ Your Apps Script is an older version — update Code.gs and deploy a new version to use dues & safety features.'}`)
+      await reload()
+      if (api.countRows(api.browserData())) await review() // show what would be uploaded; nothing is written without your OK
     } catch (e) {
       setMsg(`❌ ${e.message}. Check the URL, the key, and that the script is deployed with access "Anyone".`)
     }
   }
 
-  const exportJson = () => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+  const disconnect = async () => {
+    const keep = mode === 'sheets' && confirm('Disconnect from Google Sheets?\n\nOK = also keep an offline copy of the sheet data in this browser.\nCancel = disconnect without a copy.')
+    if (keep) { try { await api.copySheetToBrowser() } catch { /* ignore */ } }
+    setCfg({ url: '', key: '' })
+    api.setConfig({ url: '', key: '' })
+    await reload()
+    setMsg(keep ? 'Disconnected. An offline copy is in this browser — changes you make now stay here until you reconnect and review the upload.' : 'Disconnected — using browser storage.')
+  }
+
+  const exportJson = (d, name) => {
+    const blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `finpulse-backup-${new Date().toISOString().slice(0, 10)}.json`
+    a.download = `${name}-${new Date().toISOString().slice(0, 10)}.json`
     a.click()
   }
 
   const importJson = async (e) => {
     const f = e.target.files[0]
+    e.target.value = ''
     if (!f) return
     try {
       const d = JSON.parse(await f.text())
-      if (confirm('This replaces ALL current data with the backup. Continue?')) {
+      if (typed(`Restore "${f.name}"? This REPLACES all current data${mode === 'sheets' ? ' in your Google Sheet' : ''}. A restore point is saved first.`)) {
         await replaceAll(d)
-        setMsg('Backup restored.')
+        setMsg('✅ Backup restored. (Undo it from Restore points below.)')
       }
     } catch {
-      setMsg('Invalid backup file.')
+      setMsg('❌ Invalid backup file.')
     }
-    e.target.value = ''
   }
 
   const loadSample = async () => {
-    if (confirm('Replace all current data with sample data?')) {
-      await replaceAll(sampleData)
-      setMsg('Sample data loaded.')
-    }
+    if (mode === 'sheets' && !typed('Load SAMPLE data into your real Google Sheet? This replaces everything there.')) return
+    if (mode !== 'sheets' && !confirm('Replace all current data in this browser with sample data? A restore point is saved first.')) return
+    await replaceAll(sampleData)
+    setMsg('Sample data loaded. Undo it from Restore points below.')
   }
 
-  const [busy, setBusy] = useState(false)
-  const localCount = countRows(browserData())
-
-  const upload = async () => {
-    if (!confirm(`Upload ${localCount} entries saved in this browser into the Google Sheet?\n\nEntries already in the sheet are kept; matching entries are updated with the newer version.`)) return
+  const restore = async (i) => {
+    if (!typed(`Go back to the restore point from ${when(snaps[i].at)} (${snaps[i].count} entries)? Current data is saved as a new restore point first.`, 'RESTORE')) return
     setBusy(true)
-    setMsg('Uploading…')
-    try {
-      const u = await uploadBrowserToSheet()
-      setMsg(`✅ Uploaded. The sheet now has ${u.total} entries.`)
-      reload()
-    } catch (e) {
-      setMsg(`❌ Upload failed: ${e.message}`)
-    } finally {
-      setBusy(false)
-    }
+    try { await api.restoreSnapshot(i); await reload(); setMsg('✅ Restored.') } catch (e) { setMsg(`❌ ${e.message}`) } finally { setBusy(false); force((x) => x + 1) }
   }
 
-  const download = async () => {
-    setBusy(true)
-    try {
-      const n = await downloadSheetToBrowser()
-      setMsg(`✅ Saved a copy of ${n} sheet entries in this browser.`)
-    } catch (e) {
-      setMsg(`❌ ${e.message}`)
-    } finally {
-      setBusy(false)
-    }
+  const enableNotify = async (on) => {
+    if (!on) return update({ notify: false })
+    if (!notifSupported) return setMsg('This browser does not support notifications.')
+    const p = await Notification.requestPermission()
+    if (p === 'granted') {
+      update({ notify: true })
+      try { new Notification('FinPulse reminders are on', { body: `You'll be alerted about EMIs and bills due within 3 days while FinPulse is open.` }) } catch { /* ignore */ }
+    } else setMsg('Notifications were blocked. Allow them in the browser\'s site settings (🔒 icon in the address bar).')
   }
 
   return (
@@ -99,14 +163,13 @@ export default function Settings() {
       <div className="page-head">
         <div>
           <h1>Settings</h1>
-          <p className="muted">
-            Storage: {mode === 'sheets' ? <Badge tone="green">Google Sheets</Badge> : <Badge tone="amber">This browser only</Badge>}
-          </p>
+          <p className="muted">Storage: {mode === 'sheets' ? <Badge tone="green">Google Sheets</Badge> : <Badge tone="amber">This browser only</Badge>}</p>
         </div>
       </div>
+      {msg && <div className="preview-box" style={{ margin: 0 }}>{msg}</div>}
 
       <div className="grid-2">
-        <Card title="Google Sheets connection">
+        <Card title="Google Sheets connection" icon={Cloud}>
           <div className="form-grid one">
             <label className="field">
               <span>Apps Script web app URL</span>
@@ -117,51 +180,103 @@ export default function Settings() {
               <input type="password" value={cfg.key} onChange={(e) => setCfg({ ...cfg, key: e.target.value })} />
             </label>
           </div>
-          <div className="row gap">
-            <button className="btn" onClick={connect}>Save & connect</button>
-            <button className="btn ghost" onClick={() => { setCfg({ url: '', key: '' }); setConfig({ url: '', key: '' }); reload(); setMsg('Disconnected — using browser storage.') }}>Disconnect</button>
+          <div className="row gap wrap">
+            <button className="btn" onClick={connect}><Cloud size={15} />Save & connect</button>
+            {mode === 'sheets' && <button className="btn ghost" onClick={disconnect}><Unplug size={15} />Disconnect</button>}
           </div>
-          {msg && <p className="small" style={{ marginTop: 12 }}>{msg}</p>}
         </Card>
 
-        <Card title="How to set up Google Sheets (5 min)">
-          <ol className="steps">
-            <li>Create a new Google Sheet (e.g. "My Finance").</li>
-            <li>Open <b>Extensions → Apps Script</b>, delete the sample code and paste the contents of <code>apps-script/Code.gs</code>.</li>
-            <li>Change <code>API_KEY</code> at the top to your own secret text and save.</li>
-            <li><b>Deploy → New deployment → Web app</b>. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Authorise when asked.</li>
-            <li>Copy the <b>Web app URL</b> (ends in <code>/exec</code>), paste it here with your key, and click Save & connect.</li>
-            <li>Tabs and columns are created automatically. After editing Code.gs later, use <b>Deploy → Manage deployments → Edit → New version</b>.</li>
-            <li>Already set up before "change history" was added? Add <code>'Revisions'</code> to the <code>ALLOWED</code> list in Code.gs and deploy a new version.</li>
-          </ol>
+        <Card title="Reminders" icon={BellRing}>
+          <div className="toggle-row">
+            <div><b>Remind me this many days ahead</b><span className="small muted">Dues show as alerts until ticked as paid</span></div>
+            <input type="number" min="1" max="90" value={prefs.dueDays} onChange={(e) => update({ dueDays: Math.max(1, Math.min(90, Number(e.target.value) || 20)) })} style={{ width: 80, paddingLeft: 12 }} className="search" />
+          </div>
+          <div className="toggle-row">
+            <div><b>Include bills</b><span className="small muted">Expenses with a due day + planned one-time spends (EMIs are always included)</span></div>
+            <Switch on={prefs.dueBills} onChange={(v) => update({ dueBills: v })} />
+          </div>
+          <div className="toggle-row">
+            <div>
+              <b>Browser notifications</b>
+              <span className="small muted">Pop-up for dues within 3 days or overdue, while FinPulse is open in a tab{notifSupported && Notification.permission === 'denied' ? ' — currently blocked by the browser' : ''}</span>
+            </div>
+            <Switch on={prefs.notify && notifSupported && Notification.permission === 'granted'} onChange={enableNotify} />
+          </div>
+          <div className="toggle-row">
+            <div><b>Track dues from</b><span className="small muted">Dues before this date are never shown as overdue</span></div>
+            <input type="date" className="search" style={{ width: 160, paddingLeft: 10 }} value={prefs.duesSince} onChange={(e) => e.target.value && update({ duesSince: e.target.value })} />
+          </div>
         </Card>
       </div>
 
-      {mode === 'sheets' && (
-        <Card title="Sync browser ⇄ Google Sheet">
-          <p className="small muted" style={{ marginTop: 0 }}>
-            Data entered <b>before connecting</b> stays saved in this browser ({localCount} entries found here).
-            Upload it once to move it into your Google Sheet. Nothing is deleted from the sheet.
-          </p>
-          <div className="row gap wrap">
-            <button className="btn" disabled={busy || !localCount} onClick={upload}>⬆ Upload browser data to Google Sheet</button>
-            <button className="btn ghost" disabled={busy} onClick={download}>⬇ Save a copy of sheet data in this browser</button>
+      <Card title="Safety" icon={ShieldCheck}>
+        <div className="grid-2">
+          <div>
+            <div className="toggle-row">
+              <div>
+                <b>Browser copy</b>
+                <span className="small muted">
+                  {localCount
+                    ? `${localCount} entries are saved only in this browser.`
+                    : archive ? `Uploaded/put aside on ${fmtDate(archive.at)} (${archive.count} entries) — it can't merge again.` : 'No separate browser copy.'}
+                </span>
+              </div>
+              {mode === 'sheets' && localCount > 0 && <button className="btn small-btn" disabled={busy} onClick={review}><Upload size={14} />Review upload</button>}
+            </div>
+            {mode === 'sheets' && localCount > 0 && (
+              <div className="toggle-row">
+                <div><b>Don't upload it</b><span className="small muted">Put the browser copy aside without merging (e.g. old or test data)</span></div>
+                <button className="btn ghost small-btn" onClick={() => { if (confirm('Put this browser\'s copy aside without uploading? You can still download it below.')) { api.archiveBrowserCopy(); force((x) => x + 1); setMsg('Browser copy put aside.') } }}><Archive size={14} />Put aside</button>
+              </div>
+            )}
+            {archive && (
+              <div className="toggle-row">
+                <div><b>Old browser copy</b><span className="small muted">Kept for safety; download it as a file if you need it</span></div>
+                <button className="btn ghost small-btn" onClick={() => exportJson(archive.data, 'finpulse-old-browser-copy')}><Download size={14} />Download</button>
+              </div>
+            )}
+            <div className="toggle-row">
+              <div><b>Deleted items are remembered</b><span className="small muted">{(data.Deleted || []).length} deletion(s) recorded — an old copy from any browser can't bring them back</span></div>
+              <Trash2 size={18} className="muted" />
+            </div>
           </div>
-        </Card>
-      )}
-
-      <Card title="Data tools">
-        <div className="row gap wrap">
-          <button className="btn ghost" onClick={exportJson}>⬇ Export backup (JSON)</button>
-          <button className="btn ghost" onClick={() => fileRef.current.click()}>⬆ Restore backup</button>
-          <input ref={fileRef} type="file" accept="application/json" hidden onChange={importJson} />
-          <button className="btn ghost" onClick={loadSample}>Load sample data</button>
-          <button className="btn ghost" onClick={reload}>↻ Reload</button>
+          <div>
+            <b style={{ display: 'block', marginBottom: 4 }}>Restore points</b>
+            <span className="small muted">Saved automatically on this device before every upload, restore or bulk change (last 5).</span>
+            {snaps.length ? snaps.map((sn, i) => (
+              <div key={sn.at} className="snap-row">
+                <RotateCcw size={15} className="muted" />
+                <div className="grow"><b>{when(sn.at)}</b> <span className="muted small">· {sn.count} entries · {sn.mode === 'sheets' ? 'Google Sheet' : 'browser'}</span><div className="small muted">{sn.reason}</div></div>
+                <button className="btn ghost small-btn" disabled={busy} onClick={() => restore(i)}>Restore</button>
+              </div>
+            )) : <p className="small muted">No restore points yet.</p>}
+          </div>
         </div>
-        <p className="small muted" style={{ marginTop: 12 }}>
-          Moving to another computer or browser? Export a backup here and restore it there, or just connect the same Google Sheet.
-        </p>
       </Card>
+
+      <Card title="Data tools" icon={Database}>
+        <div className="row gap wrap">
+          <button className="btn ghost" onClick={() => exportJson(data, 'finpulse-backup')}><FileJson size={15} />Export backup</button>
+          <button className="btn ghost" onClick={() => fileRef.current.click()}><Upload size={15} />Restore backup</button>
+          <input ref={fileRef} type="file" accept="application/json" hidden onChange={importJson} />
+          <button className="btn ghost" onClick={loadSample}><FlaskConical size={15} />Load sample data</button>
+          <button className="btn ghost" onClick={reload}><RefreshCw size={15} />Reload</button>
+        </div>
+        <p className="small muted" style={{ marginBottom: 0 }}>Replacing actions ask you to type a confirmation word, and every one can be undone from Restore points.</p>
+      </Card>
+
+      <Card title="How to set up Google Sheets (5 min)" icon={BookOpen}>
+        <ol className="steps">
+          <li>Create a new Google Sheet (e.g. "My Finance").</li>
+          <li>Open <b>Extensions → Apps Script</b>, delete the sample code and paste the contents of <code>apps-script/Code.gs</code>.</li>
+          <li>Change <code>API_KEY</code> at the top to your own secret text and save.</li>
+          <li><b>Deploy → New deployment → Web app</b>. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Authorise when asked.</li>
+          <li>Copy the <b>Web app URL</b> (ends in <code>/exec</code>), paste it above with your key, and click Save & connect.</li>
+          <li>When <code>Code.gs</code> is updated: paste the new version, then <b>Deploy → Manage deployments → ✎ Edit → Version: New version → Deploy</b>. The URL stays the same.</li>
+        </ol>
+      </Card>
+
+      {plan && <UploadReview plan={plan} onClose={() => setPlan(null)} onDone={(m) => { setPlan(null); setMsg(m); reload() }} />}
     </div>
   )
 }

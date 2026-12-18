@@ -22,6 +22,18 @@ When a salary hike, rent increase or SIP step-up happens, click **⇡ Change** o
 
 Months before that date keep their old values, and every change is listed in the row's **Change history**, which you open by clicking the row. Example: the plan was +10% a year but you got 8%. Record the 8% on the hike date, and future hikes build on the real amount. Changes are saved in the `Revisions` tab of the Google Sheet. Use **✎ Edit** only to fix a typo, because editing rewrites all past months.
 
+## Dues & reminders
+
+The **Dues** page and the dashboard list every EMI, and optionally every bill that has a due day, due within your reminder window (20 days by default; you can change it). Tick the **green box** when you pay. Anything not ticked stays as an alert, past-due items turn **overdue** in red, and the bell shows how many are open. Turn on **browser notifications** in Settings to get a pop-up for anything due within 3 days while the app is open. Paid marks are saved in the `Payments` tab.
+
+## Safety
+
+- **Upload review**: before browser data goes into the Google Sheet you see exactly what will be added or updated, and you can untick types. Nothing in the sheet is ever deleted by an upload.
+- **Browser copy put aside**: after an upload, this browser's old copy is archived, so it can't merge in again.
+- **Deleted items are remembered** in the `Deleted` tab, so an old copy from any browser can't bring them back.
+- **Restore points**: a snapshot is saved automatically before every upload, restore or bulk replace (the last 5 are kept).
+- **Typed confirmation** is required for replacing actions such as restoring a backup or loading sample data into a real sheet.
+
 ## Insights
 
 - **Dashboard**: monthly income, expenses, EMIs, savings, free cash, net worth; what's still to pay **this month** and how many days are left; 12-month cash-flow chart; where your money goes; loan progress.

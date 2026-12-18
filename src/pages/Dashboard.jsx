@@ -10,6 +10,7 @@ import { inr, inrShort, fmtDate, pct } from '../lib/format.js'
 import { useTheme, SERIES, PALETTE } from '../lib/theme.jsx'
 import { Card, Stat, Progress, Empty, Badge, DateChip } from '../components/UI.jsx'
 import { ScoreRing } from './Insights.jsx'
+import { DuesCard } from '../components/Dues.jsx'
 
 export { PALETTE }
 
@@ -107,6 +108,8 @@ export default function Dashboard({ go, onAdd }) {
           </div>
         </div>
       </section>
+
+      <DuesCard go={go} />
 
       {/* KPIs */}
       <div className="stats six">

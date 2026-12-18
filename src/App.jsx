@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import {
   LayoutDashboard, TrendingUp, HeartPulse, ArrowDownLeft, ArrowUpRight, Landmark, PiggyBank, Sparkles,
-  Settings as SettingsIcon, Plus, Menu, Moon, Sun, Cloud, HardDrive, X,
+  Settings as SettingsIcon, Plus, Menu, Moon, Sun, Cloud, HardDrive, X, Bell,
 } from 'lucide-react'
 import { useData } from './context/DataContext.jsx'
 import { useTheme } from './lib/theme.jsx'
+import { usePrefs } from './lib/prefs.jsx'
+import DuesPage, { useDues } from './components/Dues.jsx'
+import { inr } from './lib/format.js'
 import { Modal } from './components/UI.jsx'
 import { EntityForm } from './components/EntityPage.jsx'
 import Dashboard from './pages/Dashboard.jsx'
@@ -16,6 +19,7 @@ import { IncomesPage, ExpensesPage, LoansPage, SavingsPage, OneTimePage, LoanPre
 export const NAV = [
   { group: 'Overview', items: [
     { id: 'Dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'Dues', label: 'Dues & reminders', icon: Bell },
     { id: 'Projection', label: 'Forecast', icon: TrendingUp },
     { id: 'Insights', label: 'Health', icon: HeartPulse },
   ] },
@@ -66,12 +70,40 @@ function QuickAdd({ initialSheet, onClose, go }) {
   )
 }
 
+// Browser notifications for dues within 3 days or overdue — at most once per due per day.
+function useDueNotifications(r, prefs) {
+  useEffect(() => {
+    if (!prefs.notify || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+    const fire = () => {
+      const today = new Date().toDateString()
+      let sent = {}
+      try { sent = JSON.parse(localStorage.getItem('finpulse_notified')) || {} } catch { /* ignore */ }
+      r.open.filter((d) => d.daysLeft <= 3).forEach((d) => {
+        if (sent[d.payId] === today) return
+        const when = d.daysLeft < 0 ? `${-d.daysLeft} day(s) overdue` : d.daysLeft === 0 ? 'due today' : d.daysLeft === 1 ? 'due tomorrow' : `due in ${d.daysLeft} days`
+        try {
+          new Notification(`${d.name} — ${inr(d.amount)}`, { body: `${d.kind === 'emi' ? 'EMI' : 'Bill'} ${when}. Open FinPulse and tick it when paid.`, tag: d.payId })
+          sent[d.payId] = today
+        } catch { /* some mobile browsers only allow notifications via service worker */ }
+      })
+      localStorage.setItem('finpulse_notified', JSON.stringify(sent))
+    }
+    fire()
+    const t = setInterval(fire, 30 * 60 * 1000)
+    return () => clearInterval(t)
+  }, [r, prefs.notify])
+}
+
 export default function App() {
   const { ready, loading, error, setError, saving, mode, data } = useData()
   const { theme, toggle } = useTheme()
   const [page, setPage] = useState(() => location.hash.slice(1) || 'Dashboard')
   const [adding, setAdding] = useState(null) // null | {sheet?}
   const [menu, setMenu] = useState(false)
+  const { prefs } = usePrefs()
+  const duesR = useDues()
+  useDueNotifications(duesR, prefs)
+  const dueCount = duesR.open.length
 
   useEffect(() => {
     const onHash = () => setPage(location.hash.slice(1) || 'Dashboard')
@@ -88,6 +120,7 @@ export default function App() {
 
   const pages = {
     Dashboard: <Dashboard go={go} onAdd={(sheet) => setAdding({ sheet })} />,
+    Dues: <DuesPage go={go} />,
     Incomes: <IncomesPage />,
     Expenses: <ExpensesPage />,
     Loans: <LoansPage />,
@@ -124,6 +157,7 @@ export default function App() {
                 <n.icon size={17} />
                 {n.label}
                 {n.sheet && data[n.sheet]?.length > 0 && <span className="count">{data[n.sheet].length}</span>}
+                {n.id === 'Dues' && dueCount > 0 && <span className={`nav-badge ${duesR.overdue.length ? 'red' : ''}`}>{dueCount}</span>}
               </button>
             ))}
           </div>
@@ -134,7 +168,13 @@ export default function App() {
       {/* Mobile top bar */}
       <header className="topbar">
         <div className="brand"><span className="logo">₹</span>FinPulse</div>
-        <div className="row gap small muted">{status}{themeBtn}</div>
+        <div className="row gap small muted">
+          {status}
+          <button className="icon-btn bell" onClick={() => go('Dues')} aria-label="Dues">
+            <Bell size={18} />{dueCount > 0 && <span className={`bell-badge ${duesR.overdue.length ? 'red' : ''}`}>{dueCount}</span>}
+          </button>
+          {themeBtn}
+        </div>
       </header>
 
       <main className="main">
@@ -151,12 +191,12 @@ export default function App() {
       <nav className="bottom-nav">
         {[ALL[0], ALL[1]].map((n) => (
           <button key={n.id} className={`bn-item ${page === n.id ? 'active' : ''}`} onClick={() => go(n.id)}>
-            <n.icon size={21} />{n.id === 'Dashboard' ? 'Home' : n.label}
+            <span className="bell"><n.icon size={21} />{n.id === 'Dues' && dueCount > 0 && <span className={`bell-badge ${duesR.overdue.length ? 'red' : ''}`} style={{ top: -6, right: -10 }}>{dueCount}</span>}</span>{n.id === 'Dashboard' ? 'Home' : n.id === 'Dues' ? 'Dues' : n.label}
           </button>
         ))}
         <button className="bn-add" aria-label="Add new" onClick={() => setAdding({ sheet: current?.sheet })}><Plus size={24} /></button>
         <button className={`bn-item ${page === 'Insights' ? 'active' : ''}`} onClick={() => go('Insights')}><HeartPulse size={21} />Health</button>
-        <button className={`bn-item ${menu || !['Dashboard', 'Projection', 'Insights'].includes(page) ? 'active' : ''}`} onClick={() => setMenu(true)}>
+        <button className={`bn-item ${menu || !['Dashboard', 'Dues', 'Insights'].includes(page) ? 'active' : ''}`} onClick={() => setMenu(true)}>
           <Menu size={21} />More
         </button>
       </nav>

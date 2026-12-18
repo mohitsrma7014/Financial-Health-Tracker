@@ -9,12 +9,17 @@
  *      Execute as: Me      Who has access: Anyone
  * 5. Copy the Web app URL (ends with /exec) into the app's Settings page.
  *
- * Tabs (Incomes, Expenses, Loans, Savings, OneTime, Revisions) and their columns
+ * Tabs (Incomes, Expenses, Loans, Savings, OneTime, Revisions, Payments, Deleted) and their columns
  * are created automatically the first time you save data.
  */
 
 const API_KEY = 'change-me';   // <-- CHANGE THIS, and use the same key in the app
-const ALLOWED = ['Incomes', 'Expenses', 'Loans', 'Savings', 'OneTime', 'Revisions'];
+// Tabs the app may use. Any simple name (letters/digits) is accepted, so new app features
+// that add a tab work without editing this script again. Other tabs in your sheet are never touched
+// unless the app asks for them by name.
+const DEFAULT_SHEETS = ['Incomes', 'Expenses', 'Loans', 'Savings', 'OneTime', 'Revisions', 'Payments', 'Deleted'];
+const NAME_RE = /^[A-Za-z][A-Za-z0-9]{0,30}$/;
+const SCRIPT_VERSION = 2;
 
 function doGet(e) {
   return handle_(e && e.parameter ? e.parameter : {});
@@ -32,11 +37,12 @@ function handle_(p) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const action = p.action || 'getAll';
 
-    if (action === 'ping') return json_({ ok: true, sheet: ss.getName() });
+    if (action === 'ping') return json_({ ok: true, sheet: ss.getName(), version: SCRIPT_VERSION });
 
     if (action === 'getAll') {
       const data = {};
-      ALLOWED.forEach(function (n) { data[n] = readSheet_(ss, n); });
+      const names = p.sheets ? String(p.sheets).split(',') : DEFAULT_SHEETS;
+      names.forEach(function (n) { checkSheet_(n); data[n] = readSheet_(ss, n); });
       return json_({ ok: true, data: data });
     }
 
@@ -55,7 +61,7 @@ function handle_(p) {
         return json_({ ok: true });
       }
       if (action === 'replaceAll') {
-        ALLOWED.forEach(function (n) { replaceSheet_(ss, n, (p.data && p.data[n]) || []); });
+        Object.keys(p.data || {}).forEach(function (n) { checkSheet_(n); replaceSheet_(ss, n, p.data[n] || []); });
         return json_({ ok: true });
       }
     } finally {
@@ -74,7 +80,7 @@ function json_(obj) {
 }
 
 function checkSheet_(name) {
-  if (ALLOWED.indexOf(name) === -1) throw new Error('Sheet not allowed: ' + name);
+  if (!NAME_RE.test(String(name))) throw new Error('Sheet not allowed: ' + name);
 }
 
 function getSheet_(ss, name) {

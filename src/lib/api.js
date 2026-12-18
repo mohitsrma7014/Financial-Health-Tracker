@@ -1,8 +1,14 @@
 // Data access: Google Sheets (via Apps Script web app) or browser localStorage (demo/offline).
-export const SHEETS = ['Incomes', 'Expenses', 'Loans', 'Savings', 'OneTime', 'Revisions']
+export const SHEETS = ['Incomes', 'Expenses', 'Loans', 'Savings', 'OneTime', 'Revisions', 'Payments', 'Deleted']
+// Tabs whose rows the user enters (shown in upload review)
+export const USER_SHEETS = ['Incomes', 'Expenses', 'Loans', 'Savings', 'OneTime', 'Revisions', 'Payments']
+const SNAP_KEY = 'finpulse_snapshots'
+const ARCHIVE_KEY = 'finpulse_browser_archive'
 const LOCAL_KEY = 'finpulse_data_v1'
 
 export const emptyData = () => Object.fromEntries(SHEETS.map((s) => [s, []]))
+// keep only the app's own tabs (never touch other tabs in the user's sheet)
+const pick = (d) => Object.fromEntries(SHEETS.map((s) => [s, (d && Array.isArray(d[s]) && d[s]) || []]))
 
 export function getConfig() {
   return {
@@ -53,8 +59,8 @@ const localWrite = (d) => localStorage.setItem(LOCAL_KEY, JSON.stringify(d))
 
 /* ---------- Public API ---------- */
 export async function getAll() {
-  if (mode() === 'sheets') return { ...emptyData(), ...(await remoteGet({ action: 'getAll' })).data }
-  return localRead()
+  if (mode() === 'sheets') return pick((await remoteGet({ action: 'getAll', sheets: SHEETS.join(',') })).data)
+  return pick(localRead())
 }
 
 export async function upsert(sheet, row) {
@@ -73,45 +79,94 @@ export async function remove(sheet, id) {
   localWrite(d)
 }
 
-export async function replaceAll(data) {
-  if (mode() === 'sheets') return remotePost({ action: 'replaceAll', data })
-  localWrite({ ...emptyData(), ...data })
+export async function replaceAll(data, { snapshot = true } = {}) {
+  if (snapshot) await takeSnapshot('Before replacing data')
+  if (mode() === 'sheets') return remotePost({ action: 'replaceAll', data: pick(data) })
+  localWrite(pick(data))
 }
 
-/* ---------- Browser ⇄ Google Sheet sync ---------- */
-export const countRows = (d) => SHEETS.reduce((a, s) => a + ((d && d[s]) || []).length, 0)
-export const browserData = () => localRead()
+/* ---------- Safety: automatic restore points ---------- */
+export function listSnapshots() {
+  try { return JSON.parse(localStorage.getItem(SNAP_KEY)) || [] } catch { return [] }
+}
+export async function takeSnapshot(reason) {
+  try {
+    const cur = await getAll()
+    if (!countRows(cur)) return
+    const arr = listSnapshots()
+    arr.unshift({ at: new Date().toISOString(), reason, mode: mode(), count: countRows(cur), data: cur })
+    localStorage.setItem(SNAP_KEY, JSON.stringify(arr.slice(0, 5)))
+  } catch { /* best effort */ }
+}
+export async function restoreSnapshot(i) {
+  const snap = listSnapshots()[i]
+  if (!snap) throw new Error('Restore point not found')
+  await replaceAll(snap.data) // itself takes a restore point of the current state first
+}
 
-// Merge two datasets by id. On the same id, the most recently updated row wins.
-export function mergeData(a, b) {
-  const out = emptyData()
-  SHEETS.forEach((s) => {
-    const map = new Map()
-    ;[...((a && a[s]) || []), ...((b && b[s]) || [])].forEach((r) => {
+/* ---------- Browser ⇄ Google Sheet sync (safe) ---------- */
+export const countRows = (d) => USER_SHEETS.reduce((a, s) => a + ((d && d[s]) || []).length, 0)
+export const browserData = () => pick(localRead())
+export function browserArchive() {
+  try { return JSON.parse(localStorage.getItem(ARCHIVE_KEY)) } catch { return null }
+}
+
+// Work out what uploading this browser's data would change — nothing is written here.
+export async function planUpload() {
+  const remote = await getAll()
+  const local = browserData()
+  const deleted = new Set((remote.Deleted || []).map((d) => String(d.itemId)))
+  const plan = {}
+  USER_SHEETS.forEach((s) => {
+    const byId = new Map((remote[s] || []).map((r) => [String(r.id), r]))
+    const p = { add: [], update: [], skippedDeleted: 0, same: 0 }
+    ;(local[s] || []).forEach((r) => {
       if (!r || !r.id) return
-      const prev = map.get(r.id)
-      if (!prev || String(r.updatedAt || '') >= String(prev.updatedAt || '')) map.set(r.id, r)
+      const id = String(r.id)
+      if (deleted.has(id)) { p.skippedDeleted++; return }
+      const ex = byId.get(id)
+      if (!ex) p.add.push(r)
+      else if (String(r.updatedAt || '') > String(ex.updatedAt || '')) p.update.push(r)
+      else p.same++
     })
-    out[s] = [...map.values()]
+    plan[s] = p
   })
-  return out
+  return plan
 }
 
-// Upload this browser's saved data into the connected Google Sheet (keeps what's already in the sheet)
-export async function uploadBrowserToSheet() {
-  if (mode() !== 'sheets') throw new Error('Connect a Google Sheet first')
+// Apply a reviewed plan for the chosen tabs, then put the browser copy aside so it can't merge again.
+export async function applyUpload(plan, sheets) {
   const remote = await getAll()
-  const merged = mergeData(remote, localRead())
-  await remotePost({ action: 'replaceAll', data: merged })
-  return { uploaded: countRows(localRead()), total: countRows(merged) }
+  const merged = { ...remote }
+  sheets.forEach((s) => {
+    const map = new Map((remote[s] || []).map((r) => [String(r.id), r]))
+    ;[...plan[s].add, ...plan[s].update].forEach((r) => map.set(String(r.id), r))
+    merged[s] = [...map.values()]
+  })
+  await replaceAll(merged)
+  archiveBrowserCopy()
+  return countRows(merged)
 }
 
-// Copy the Google Sheet's data into this browser (offline copy / switching back)
-export async function downloadSheetToBrowser() {
-  if (mode() !== 'sheets') throw new Error('Connect a Google Sheet first')
+export function archiveBrowserCopy() {
+  const local = browserData()
+  if (!countRows(local)) return
+  localStorage.setItem(ARCHIVE_KEY, JSON.stringify({ at: new Date().toISOString(), count: countRows(local), data: local }))
+  localStorage.removeItem(LOCAL_KEY)
+}
+
+// Explicit choice when disconnecting: keep an offline copy of the sheet in this browser
+export async function copySheetToBrowser() {
   const remote = await getAll()
-  localWrite(mergeData(localRead(), remote))
+  localWrite(remote)
   return countRows(remote)
+}
+
+// Record deletions so an old copy can never bring a deleted item back
+export async function recordDeletion(sheet, row) {
+  const tomb = { id: `del-${row.id}`, itemId: row.id, sheet, name: row.name || '', deletedAt: new Date().toISOString() }
+  await upsert('Deleted', tomb)
+  return tomb
 }
 
 export async function ping() {

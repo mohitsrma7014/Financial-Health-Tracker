@@ -5,6 +5,11 @@ import { attachRevisions } from '../lib/finance.js'
 // drop computed keys like _revs before saving
 const clean = (row) => Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith('_')))
 
+const friendly = (e) =>
+  /not allowed/i.test(e.message)
+    ? 'Your Google Apps Script is out of date. Copy the latest apps-script/Code.gs into Apps Script and deploy a new version (Deploy → Manage deployments → Edit → New version).'
+    : e.message
+
 const DataCtx = createContext(null)
 
 export function DataProvider({ children }) {
@@ -43,7 +48,7 @@ export function DataProvider({ children }) {
     try {
       await api.upsert(sheet, r)
     } catch (e) {
-      setError(`Save failed: ${e.message}`)
+      setError(`Save failed: ${friendly(e)}`)
       reload()
     } finally {
       setSaving(false)
@@ -51,19 +56,28 @@ export function DataProvider({ children }) {
   }
 
   const remove = async (sheet, id) => {
-    // deleting an item also deletes its change history
-    const linked = sheet === 'Revisions' ? [] : data.Revisions.filter((r) => r.sheet === sheet && r.itemId === id)
+    // deleting an item also deletes its change history and paid marks
+    const linkedRevs = sheet === 'Revisions' || sheet === 'Payments' ? [] : data.Revisions.filter((r) => r.sheet === sheet && r.itemId === id)
+    const linkedPays = sheet === 'Loans' || sheet === 'Expenses' || sheet === 'OneTime' ? data.Payments.filter((r) => r.itemId === id) : []
+    const row = data[sheet].find((x) => x.id === id) || { id }
     setData((d) => ({
       ...d,
       [sheet]: d[sheet].filter((x) => x.id !== id),
-      Revisions: d.Revisions.filter((r) => !(sheet === 'Revisions' ? r.id === id : r.sheet === sheet && r.itemId === id)),
+      Revisions: d.Revisions.filter((r) => !linkedRevs.includes(r) && !(sheet === 'Revisions' && r.id === id)),
+      Payments: d.Payments.filter((r) => !linkedPays.includes(r) && !(sheet === 'Payments' && r.id === id)),
     }))
     setSaving(true)
     try {
       await api.remove(sheet, id)
-      for (const r of linked) await api.remove('Revisions', r.id)
+      for (const r of linkedRevs) await api.remove('Revisions', r.id)
+      for (const r of linkedPays) await api.remove('Payments', r.id)
+      // remember the deletion so an old browser copy can't bring it back
+      if (sheet !== 'Payments') {
+        const tomb = await api.recordDeletion(sheet, row)
+        setData((d) => ({ ...d, Deleted: [...d.Deleted.filter((t) => t.id !== tomb.id), tomb] }))
+      }
     } catch (e) {
-      setError(`Delete failed: ${e.message}`)
+      setError(`Delete failed: ${friendly(e)}`)
       reload()
     } finally {
       setSaving(false)
@@ -76,7 +90,7 @@ export function DataProvider({ children }) {
       await api.replaceAll(newData)
       setData({ ...api.emptyData(), ...newData })
     } catch (e) {
-      setError(`Import failed: ${e.message}`)
+      setError(`Import failed: ${friendly(e)}`)
     } finally {
       setSaving(false)
     }

@@ -1,0 +1,131 @@
+import { useMemo } from 'react'
+import { Check, Landmark, Receipt, Sparkles, BellRing, AlertTriangle, CalendarClock, CheckCircle2 } from 'lucide-react'
+import { useData } from '../context/DataContext.jsx'
+import { usePrefs } from '../lib/prefs.jsx'
+import { dues } from '../lib/finance.js'
+import { inr, inrShort, fmtDate } from '../lib/format.js'
+import { Card, Stat, Empty, Badge, DateChip } from './UI.jsx'
+
+export function useDues() {
+  const { data } = useData()
+  const { prefs } = usePrefs()
+  return useMemo(
+    () => dues(data, { days: Number(prefs.dueDays) || 20, includeBills: prefs.dueBills, since: prefs.duesSince }),
+    [data, prefs.dueDays, prefs.dueBills, prefs.duesSince]
+  )
+}
+
+const todayIso = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+function whenText(d) {
+  if (d.paid) return `Paid${d.paidOn ? ' on ' + fmtDate(d.paidOn) : ''}`
+  if (d.daysLeft < 0) return `${-d.daysLeft} day${d.daysLeft === -1 ? '' : 's'} overdue`
+  if (d.daysLeft === 0) return 'Due today'
+  if (d.daysLeft === 1) return 'Due tomorrow'
+  return `in ${d.daysLeft} days`
+}
+
+const ICON = { Loans: Landmark, Expenses: Receipt, OneTime: Sparkles }
+
+/** One due with a green "paid" checkbox */
+export function DueRow({ d }) {
+  const { save, remove } = useData()
+  const toggle = () => {
+    if (d.paid) return remove('Payments', d.payId)
+    save('Payments', {
+      id: d.payId, sheet: d.sheet, itemId: d.id, name: d.name, dueDate: iso(d.date), amount: Math.round(d.amount), paidOn: todayIso(),
+    })
+  }
+  const Icon = ICON[d.sheet] || Receipt
+  return (
+    <div className={`due-row ${d.status}`}>
+      <button className={`pay-check ${d.paid ? 'on' : ''}`} onClick={toggle} aria-label={d.paid ? 'Mark as not paid' : 'Mark as paid'} title={d.paid ? 'Paid — click to undo' : 'Mark as paid'}>
+        {d.paid && <Check size={16} strokeWidth={3} />}
+      </button>
+      <DateChip date={d.date} />
+      <div className="grow">
+        <div className="item-title">{d.name}</div>
+        <div className="item-sub row" style={{ gap: 5 }}><Icon size={12} />{d.sub}</div>
+      </div>
+      <div className="item-right">
+        <div className="item-amount num">{inr(d.amount)}</div>
+        <div className={`due-when ${d.status}`}>{whenText(d)}</div>
+      </div>
+    </div>
+  )
+}
+
+/** Compact card for the dashboard */
+export function DuesCard({ go }) {
+  const { prefs } = usePrefs()
+  const r = useDues()
+  if (!r.list.length) return null
+  const show = [...r.open.slice(0, 5)]
+  return (
+    <Card
+      title={r.overdue.length ? `${r.overdue.length} overdue · ${r.open.length} due` : `${r.open.length} due in next ${prefs.dueDays} days`}
+      icon={r.overdue.length ? AlertTriangle : BellRing}
+      className={r.overdue.length ? 'dues-card dues-alert' : 'dues-card'}
+      action={<button className="link" onClick={() => go('Dues')}>All dues →</button>}
+    >
+      {show.length ? show.map((d) => <DueRow key={d.payId} d={d} />) : <p className="muted small" style={{ margin: 0 }}>Everything in the next {prefs.dueDays} days is paid ✅</p>}
+      {r.open.length > 5 && <p className="small muted" style={{ margin: '10px 0 0' }}>+{r.open.length - 5} more · {inr(r.openTotal)} total</p>}
+    </Card>
+  )
+}
+
+/** Full page */
+export default function DuesPage({ go }) {
+  const { prefs, update } = usePrefs()
+  const r = useDues()
+  const paid = r.list.filter((d) => d.paid)
+  const groups = [
+    { key: 'overdue', title: 'Overdue', icon: AlertTriangle, items: r.overdue },
+    { key: 'soon', title: `Due in next ${prefs.dueDays} days`, icon: CalendarClock, items: r.open.filter((d) => d.status !== 'overdue') },
+    { key: 'paid', title: 'Paid', icon: CheckCircle2, items: paid },
+  ]
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1>Dues & reminders</h1>
+          <p className="muted">Tick the green box when you pay. Unticked dues stay as alerts until you do.</p>
+        </div>
+        <div className="row gap">
+          <span className="small muted">Remind me</span>
+          <div className="seg">
+            {[7, 15, 20, 30].map((n) => (
+              <button key={n} className={Number(prefs.dueDays) === n ? 'on' : ''} onClick={() => update({ dueDays: n })}>{n}d</button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="stats">
+        <Stat icon={AlertTriangle} tone={r.overdue.length ? 'neg' : 'pos'} label="Overdue" value={r.overdue.length} sub={r.overdue.length ? inr(r.overdue.reduce((a, d) => a + d.amount, 0)) : 'nothing pending'} />
+        <Stat icon={CalendarClock} tone="amber" label={`Due in ${prefs.dueDays} days`} value={inr(r.openTotal)} sub={`${r.open.length} payments`} />
+        <Stat icon={BellRing} tone="blue" label="Due within 3 days" value={r.soon.length} sub={r.soon.length ? r.soon.map((d) => d.name).slice(0, 2).join(', ') : 'none'} />
+        <Stat icon={CheckCircle2} tone="pos" label="Marked paid" value={paid.length} sub={inrShort(paid.reduce((a, d) => a + d.amount, 0)) + ' in this window'} />
+      </div>
+
+      {!r.list.length && (
+        <Card><Empty icon={BellRing} text={`No EMIs${prefs.dueBills ? ' or bills with a due day' : ''} in the next ${prefs.dueDays} days. Add a due day to expenses to track bills here.`} /></Card>
+      )}
+
+      {groups.map((g) => g.items.length > 0 && (
+        <Card key={g.key} title={`${g.title} · ${g.items.length}`} icon={g.icon} className={g.key === 'overdue' ? 'dues-card dues-alert' : ''}>
+          {g.items.map((d) => <DueRow key={d.payId} d={d} />)}
+        </Card>
+      ))}
+
+      <p className="small muted">
+        Showing EMIs{prefs.dueBills ? ', bills with a due day and planned one-time spends' : ''} from {fmtDate(prefs.duesSince)}.
+        Change the window, bills and notifications in <button className="link" onClick={() => go('Settings')}>Settings</button>.
+      </p>
+    </div>
+  )
+}

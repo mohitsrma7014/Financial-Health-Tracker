@@ -446,12 +446,12 @@ export function monthItems(data, idx) {
   })
   data.Expenses.forEach((e) => {
     const v = recurringInMonth(e, idx, idx)
-    if (v) items.push({ kind: 'out', name: e.name, sub: e.category, amount: v, date: at(creditDay(e, 'dueDay', y, m)) })
+    if (v) items.push({ kind: 'out', sheet: 'Expenses', id: e.id, name: e.name, sub: [e.category, e.paymentMode].filter(Boolean).join(' · '), amount: v, date: at(creditDay(e, 'dueDay', y, m)) })
   })
   data.Loans.forEach((l) => {
     const info = loanInfo(l)
     const v = loanEmiInMonth(info, idx)
-    if (v) items.push({ kind: 'emi', name: l.name, sub: `EMI${l.debitAccount ? ' · ' + l.debitAccount : l.lender ? ' · ' + l.lender : ''}`, amount: v, date: at(info.emiDayIn(idx)) })
+    if (v) items.push({ kind: 'emi', sheet: 'Loans', id: l.id, name: l.name, sub: `EMI${l.debitAccount ? ' · ' + l.debitAccount : l.lender ? ' · ' + l.lender : ''}`, amount: v, date: at(info.emiDayIn(idx)) })
   })
   data.Savings.forEach((s) => {
     const v = contributionInMonth(s, idx)
@@ -460,7 +460,7 @@ export function monthItems(data, idx) {
   data.OneTime.forEach((o) => {
     const d = parseDate(o.date)
     if (!d || monthIdx(d) !== idx) return
-    items.push({ kind: o.kind === 'Income' ? 'in' : 'out', name: o.name, sub: `One-time · ${o.category || ''}`, amount: num(o.amount), date: d, oneTime: true, status: o.status })
+    items.push({ kind: o.kind === 'Income' ? 'in' : 'out', sheet: 'OneTime', id: o.id, name: o.name, sub: `One-time · ${o.category || ''}`, amount: num(o.amount), date: d, oneTime: true, status: o.status })
   })
   return items.sort((a, b) => (a.date ? a.date.getDate() : 99) - (b.date ? b.date.getDate() : 99))
 }
@@ -499,6 +499,48 @@ export function upcoming(data, days = 30, today = new Date()) {
     })
   }
   return out.sort((a, b) => a.date - b.date)
+}
+
+/* ---------- Dues & reminders ---------- */
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+export const paymentId = (itemId, date) => `pay-${itemId}-${isoDay(date)}`
+
+/**
+ * EMIs (and optionally bills / planned one-time spends) due from `since` up to `days` ahead,
+ * each with paid status from the Payments tab. Unpaid past dues are "overdue".
+ */
+export function dues(data, { days = 20, includeBills = true, since, today = new Date() } = {}) {
+  const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  const end = new Date(t0.getTime() + days * 86400000)
+  const from = parseDate(since) || t0
+  const paid = new Map((data.Payments || []).map((p) => [p.id, p]))
+  const out = []
+  for (let idx = monthIdx(from); idx <= monthIdx(end); idx++) {
+    monthItems(data, idx).forEach((i) => {
+      if (!i.date || !i.id) return
+      const isEmi = i.kind === 'emi'
+      const isBill = i.kind === 'out' && (i.sheet === 'Expenses' || (i.sheet === 'OneTime' && i.status === 'Planned'))
+      if (!isEmi && !(includeBills && isBill)) return
+      if (i.date < from || i.date > end) return
+      const id = paymentId(i.id, i.date)
+      const p = paid.get(id)
+      const daysLeft = Math.round((i.date - t0) / 86400000)
+      out.push({
+        ...i, payId: id, paid: !!p, paidOn: p?.paidOn, daysLeft,
+        status: p ? 'paid' : daysLeft < 0 ? 'overdue' : daysLeft === 0 ? 'today' : 'upcoming',
+      })
+    })
+  }
+  const rank = { overdue: 0, today: 1, upcoming: 2, paid: 3 }
+  out.sort((a, b) => rank[a.status] - rank[b.status] || a.date - b.date)
+  const open = out.filter((d) => !d.paid)
+  return {
+    list: out,
+    open,
+    overdue: open.filter((d) => d.status === 'overdue'),
+    openTotal: open.reduce((a, d) => a + d.amount, 0),
+    soon: open.filter((d) => d.daysLeft <= 3),
+  }
 }
 
 /* ---------- Monthly projection ---------- */
