@@ -78,6 +78,42 @@ export async function replaceAll(data) {
   localWrite({ ...emptyData(), ...data })
 }
 
+/* ---------- Browser ⇄ Google Sheet sync ---------- */
+export const countRows = (d) => SHEETS.reduce((a, s) => a + ((d && d[s]) || []).length, 0)
+export const browserData = () => localRead()
+
+// Merge two datasets by id. On the same id, the most recently updated row wins.
+export function mergeData(a, b) {
+  const out = emptyData()
+  SHEETS.forEach((s) => {
+    const map = new Map()
+    ;[...((a && a[s]) || []), ...((b && b[s]) || [])].forEach((r) => {
+      if (!r || !r.id) return
+      const prev = map.get(r.id)
+      if (!prev || String(r.updatedAt || '') >= String(prev.updatedAt || '')) map.set(r.id, r)
+    })
+    out[s] = [...map.values()]
+  })
+  return out
+}
+
+// Upload this browser's saved data into the connected Google Sheet (keeps what's already in the sheet)
+export async function uploadBrowserToSheet() {
+  if (mode() !== 'sheets') throw new Error('Connect a Google Sheet first')
+  const remote = await getAll()
+  const merged = mergeData(remote, localRead())
+  await remotePost({ action: 'replaceAll', data: merged })
+  return { uploaded: countRows(localRead()), total: countRows(merged) }
+}
+
+// Copy the Google Sheet's data into this browser (offline copy / switching back)
+export async function downloadSheetToBrowser() {
+  if (mode() !== 'sheets') throw new Error('Connect a Google Sheet first')
+  const remote = await getAll()
+  localWrite(mergeData(localRead(), remote))
+  return countRows(remote)
+}
+
 export async function ping() {
   return remoteGet({ action: 'ping' })
 }

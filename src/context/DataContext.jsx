@@ -10,6 +10,7 @@ const DataCtx = createContext(null)
 export function DataProvider({ children }) {
   const [data, setData] = useState(api.emptyData())
   const [loading, setLoading] = useState(true)
+  const [ready, setReady] = useState(false) // true after the first load
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [mode, setMode] = useState(api.mode())
@@ -24,6 +25,7 @@ export function DataProvider({ children }) {
       setError(`Could not load data: ${e.message}`)
     } finally {
       setLoading(false)
+      setReady(true)
     }
   }, [])
 
@@ -83,7 +85,7 @@ export function DataProvider({ children }) {
   const view = useMemo(() => attachRevisions(data), [data])
 
   return (
-    <DataCtx.Provider value={{ data: view, raw: data, loading, error, setError, saving, mode, reload, save, remove, replaceAll }}>
+    <DataCtx.Provider value={{ data: view, raw: data, loading, ready, error, setError, saving, mode, reload, save, remove, replaceAll }}>
       {children}
     </DataCtx.Provider>
   )

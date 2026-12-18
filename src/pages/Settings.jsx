@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useData } from '../context/DataContext.jsx'
-import { getConfig, setConfig, ping } from '../lib/api.js'
+import { getConfig, setConfig, ping, getAll, countRows, browserData, uploadBrowserToSheet, downloadSheetToBrowser } from '../lib/api.js'
 import { sampleData } from '../lib/sample.js'
 import { Card, Badge } from '../components/UI.jsx'
 
@@ -20,6 +20,14 @@ export default function Settings() {
     try {
       const r = await ping()
       setMsg(`✅ Connected to "${r.sheet}".`)
+      // Sheet empty but this browser has data from before? Offer to upload it.
+      const local = countRows(browserData())
+      const remote = countRows(await getAll())
+      if (local && !remote && confirm(`Your Google Sheet is empty, but this browser has ${local} saved entries (incomes, expenses, loans…).\n\nUpload them to the Google Sheet now?`)) {
+        setMsg('Uploading your data to Google Sheets…')
+        const u = await uploadBrowserToSheet()
+        setMsg(`✅ Connected to "${r.sheet}" and uploaded ${u.uploaded} entries.`)
+      }
       reload()
     } catch (e) {
       setMsg(`❌ ${e.message}. Check the URL, the key, and that the script is deployed with access "Anyone".`)
@@ -56,11 +64,33 @@ export default function Settings() {
     }
   }
 
-  const copyMove = async () => {
-    // Push the data currently shown into the configured target (e.g. local → Sheets)
-    if (confirm('Write the data currently shown into the connected storage (overwrites it)?')) {
-      await replaceAll(data)
-      setMsg('Data copied to current storage.')
+  const [busy, setBusy] = useState(false)
+  const localCount = countRows(browserData())
+
+  const upload = async () => {
+    if (!confirm(`Upload ${localCount} entries saved in this browser into the Google Sheet?\n\nEntries already in the sheet are kept; matching entries are updated with the newer version.`)) return
+    setBusy(true)
+    setMsg('Uploading…')
+    try {
+      const u = await uploadBrowserToSheet()
+      setMsg(`✅ Uploaded. The sheet now has ${u.total} entries.`)
+      reload()
+    } catch (e) {
+      setMsg(`❌ Upload failed: ${e.message}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const download = async () => {
+    setBusy(true)
+    try {
+      const n = await downloadSheetToBrowser()
+      setMsg(`✅ Saved a copy of ${n} sheet entries in this browser.`)
+    } catch (e) {
+      setMsg(`❌ ${e.message}`)
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -107,17 +137,29 @@ export default function Settings() {
         </Card>
       </div>
 
+      {mode === 'sheets' && (
+        <Card title="Sync browser ⇄ Google Sheet">
+          <p className="small muted" style={{ marginTop: 0 }}>
+            Data entered <b>before connecting</b> stays saved in this browser ({localCount} entries found here).
+            Upload it once to move it into your Google Sheet. Nothing is deleted from the sheet.
+          </p>
+          <div className="row gap wrap">
+            <button className="btn" disabled={busy || !localCount} onClick={upload}>⬆ Upload browser data to Google Sheet</button>
+            <button className="btn ghost" disabled={busy} onClick={download}>⬇ Save a copy of sheet data in this browser</button>
+          </div>
+        </Card>
+      )}
+
       <Card title="Data tools">
         <div className="row gap wrap">
           <button className="btn ghost" onClick={exportJson}>⬇ Export backup (JSON)</button>
           <button className="btn ghost" onClick={() => fileRef.current.click()}>⬆ Restore backup</button>
           <input ref={fileRef} type="file" accept="application/json" hidden onChange={importJson} />
           <button className="btn ghost" onClick={loadSample}>Load sample data</button>
-          <button className="btn ghost" onClick={copyMove}>Copy shown data into current storage</button>
           <button className="btn ghost" onClick={reload}>↻ Reload</button>
         </div>
         <p className="small muted" style={{ marginTop: 12 }}>
-          Tip: to move from browser storage to Google Sheets, export a backup first, connect Sheets, then restore the backup.
+          Moving to another computer or browser? Export a backup here and restore it there, or just connect the same Google Sheet.
         </p>
       </Card>
     </div>

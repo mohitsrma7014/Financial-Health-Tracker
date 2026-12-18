@@ -19,11 +19,17 @@ const NAV = [
 ]
 
 export default function App() {
-  const { loading, error, setError, saving, mode } = useData()
+  const { loading, ready, error, setError, saving, mode } = useData()
   const [page, setPage] = useState(() => location.hash.slice(1) || 'Dashboard')
 
   useEffect(() => {
-    location.hash = page
+    const onHash = () => setPage(location.hash.slice(1) || 'Dashboard')
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  useEffect(() => {
+    if (location.hash.slice(1) !== page) location.hash = page
     window.scrollTo(0, 0)
   }, [page])
 
@@ -57,7 +63,7 @@ export default function App() {
         <div className="sidebar-foot">
           <span className={`dot ${mode === 'sheets' ? 'in' : 'save'}`} />
           {mode === 'sheets' ? 'Google Sheets' : 'Browser storage'}
-          {saving && <span className="muted"> · saving…</span>}
+          {(saving || (loading && ready)) && <span className="muted"> · {saving ? 'saving' : 'syncing'}…</span>}
         </div>
       </aside>
 
@@ -68,7 +74,7 @@ export default function App() {
             <button className="icon-btn" onClick={() => setError('')}>✕</button>
           </div>
         )}
-        {loading ? <div className="loading">Loading your data…</div> : pages[page] || pages.Dashboard}
+        {!ready ? <div className="loading">Loading your data…</div> : pages[page] || pages.Dashboard}
       </main>
     </div>
   )
