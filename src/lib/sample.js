@@ -1,0 +1,40 @@
+// Demo data so the app can be explored before connecting Google Sheets.
+const today = new Date()
+const iso = (y, m, d = 1) => {
+  const dt = new Date(y, m, d)
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+}
+const Y = today.getFullYear()
+const M = today.getMonth()
+
+export const sampleData = {
+  Incomes: [
+    { id: 's-i1', name: 'Salary', source: 'Current employer', category: 'Salary', amount: 55000, frequency: 'Monthly', payDay: 1, startDate: iso(Y, M - 1), endDate: '', changeType: 'Percent', changeValue: 10, changeEvery: 12 },
+    { id: 's-i2', name: 'Freelance dashboards', source: 'Upwork', category: 'Freelance', amount: 8000, frequency: 'Monthly', payDay: 15, startDate: iso(Y, M - 3), endDate: iso(Y, M + 5, 28), changeType: 'None' },
+    { id: 's-i3', name: 'Annual bonus', source: 'Current employer', category: 'Bonus', amount: 40000, frequency: 'Yearly', payDay: 10, startDate: iso(Y, M + 3), endDate: '', changeType: 'None' },
+  ],
+  Expenses: [
+    { id: 's-e1', name: 'Room rent', category: 'Rent / Housing', needWant: 'Need', amount: 9000, frequency: 'Monthly', dueDay: 5, paymentMode: 'UPI', startDate: iso(Y - 1, 0), changeType: 'Amount', changeValue: 500, changeEvery: 11 },
+    { id: 's-e2', name: 'Groceries & food', category: 'Food & Groceries', needWant: 'Need', amount: 7000, frequency: 'Monthly', startDate: iso(Y - 1, 0), changeType: 'None' },
+    { id: 's-e3', name: 'Electricity + Wi-Fi', category: 'Utilities & Bills', needWant: 'Need', amount: 2200, frequency: 'Monthly', dueDay: 10, startDate: iso(Y - 1, 0), changeType: 'None' },
+    { id: 's-e4', name: 'Fuel', category: 'Transport & Fuel', needWant: 'Need', amount: 3000, frequency: 'Monthly', startDate: iso(Y - 1, 0), changeType: 'None' },
+    { id: 's-e5', name: 'Gym', category: 'Health', needWant: 'Want', amount: 1500, frequency: 'Monthly', dueDay: 3, startDate: iso(Y, M - 1), changeType: 'None' },
+    { id: 's-e6', name: 'OTT + music', category: 'Subscriptions', needWant: 'Want', amount: 650, frequency: 'Monthly', dueDay: 20, startDate: iso(Y - 1, 0), changeType: 'None' },
+    { id: 's-e7', name: 'Eating out', category: 'Eating Out', needWant: 'Want', amount: 4000, frequency: 'Monthly', startDate: iso(Y - 1, 0), changeType: 'None' },
+    { id: 's-e8', name: 'Health insurance', category: 'Insurance', needWant: 'Need', amount: 12000, frequency: 'Yearly', startDate: iso(Y, M + 2, 15), changeType: 'Percent', changeValue: 8, changeEvery: 12 },
+    { id: 's-e9', name: 'Money to family', category: 'Family Support', needWant: 'Need', amount: 5000, frequency: 'Monthly', dueDay: 2, startDate: iso(Y - 1, 0), changeType: 'None' },
+  ],
+  Loans: [
+    { id: 's-l1', name: 'Bike loan', lender: 'Bajaj Finance', loanType: 'Vehicle', principal: 90000, interestRate: 11, tenureMonths: 24, emiAmount: '', startDate: iso(Y - 1, M - 4, 7) },
+    { id: 's-l2', name: 'Phone EMI', lender: 'HDFC Credit Card', loanType: 'Credit card EMI', principal: 30000, interestRate: 15, tenureMonths: 12, emiAmount: '', startDate: iso(Y, M - 8, 18) },
+  ],
+  Savings: [
+    { id: 's-s1', name: 'Emergency fund', type: 'Savings account', location: 'SBI', currentBalance: 35000, monthlyContribution: 3000, expectedReturn: 3, liquid: 'Yes', goalAmount: 150000 },
+    { id: 's-s2', name: 'Index fund SIP', type: 'Mutual fund / SIP', location: 'Groww', currentBalance: 22000, monthlyContribution: 5000, expectedReturn: 12, liquid: 'No', startDate: iso(Y, M - 4), goalAmount: 500000 },
+    { id: 's-s3', name: 'EPF', type: 'EPF / PF', location: 'EPFO', currentBalance: 18000, monthlyContribution: 0, expectedReturn: 8.25, liquid: 'No' },
+  ],
+  OneTime: [
+    { id: 's-o1', name: 'Trip with friends', kind: 'Expense', category: 'Travel', amount: 15000, date: iso(Y, M + 1, 20), status: 'Planned' },
+    { id: 's-o2', name: 'Laptop repair', kind: 'Expense', category: 'Shopping', amount: 4500, date: iso(Y, M, 4), status: 'Done' },
+  ],
+}

@@ -1,0 +1,68 @@
+# FinPulse — Personal Finance Tracker
+
+React + Vite front end with Google Sheets as the database (through a free Google Apps Script web app).
+It works right away with browser storage, and you can switch to Google Sheets whenever you're ready.
+
+## What it tracks
+
+| Section | What you record | What it calculates |
+|---|---|---|
+| **Incomes** | Name, company/source, amount, frequency (monthly / quarterly / half-yearly / yearly / one-time), pay day, start & end date, hike rule (+x% or +₹x every N months, or a decrease) | Current monthly value, next hike date & amount, status (active / upcoming / ending soon / ended) |
+| **Expenses** | Name, category, need/want, amount, frequency, due day, paid via, start/end, change rule | Monthly equivalent, needs vs wants split, next price change |
+| **Loans & EMIs** | Lender, type, principal, rate, tenure, EMI (or auto-calculated), first EMI date | EMIs paid/remaining, next EMI date, end date, outstanding principal, total interest, full amortization schedule |
+| **Savings** | Type, **where it is saved** (bank/app/platform), current value, monthly contribution, expected return, liquid yes/no, goal | Totals by location, liquid emergency money, goal progress & months to goal |
+| **Irregular** | One-time expenses or income with date, planned/done | Included in the month it falls in |
+
+## Insights
+
+- **Dashboard**: monthly income, expenses, EMIs, savings, free cash, net worth; what's still to pay **this month** and how many days are left; 12-month cash-flow chart; where your money goes; loan progress.
+- **Forecast**: a month-by-month table and chart for 6 months up to 5 years. It shows income, expenses, EMIs, one-time items, savings contributions, free cash, the cumulative total, savings growth and debt reduction. It also notes when loans end or an income stops.
+- **Health**: a score out of 100, savings rate, EMI-to-income (FOIR), emergency-fund months, a 50/30/20 check and debt-to-income. It then lists **positives**, **negatives** and **specific steps to improve**. Examples: how much to cut to reach a 20% savings rate, which loan to prepay first, redirecting a finished EMI into a SIP, months still needed to build the emergency fund, upcoming negative months.
+
+## Run it
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # production build in dist/
+```
+
+Want to explore first? Go to **Settings → Load sample data**.
+
+## Connect Google Sheets (about 5 minutes)
+
+1. Create a new Google Sheet.
+2. **Extensions → Apps Script**. Replace the code with `apps-script/Code.gs`.
+3. Change `API_KEY` at the top to your own secret and click save.
+4. **Deploy → New deployment → Web app**. Set *Execute as*: **Me** and *Who has access*: **Anyone**, then authorise it.
+5. Copy the web app URL (it ends in `/exec`). In the app, open **Settings**, paste the URL and the key, then click **Save & connect**.
+
+The tabs `Incomes`, `Expenses`, `Loans`, `Savings` and `OneTime` and their columns are created automatically. You can also view or edit the data directly in the sheet; the app reads it on every load.
+
+> **If you edit Code.gs later**: go to Deploy → Manage deployments → Edit (pencil) → Version: *New version* → Deploy. If you skip this, the old code keeps running.
+
+**Moving data from the browser to Sheets**: export a backup in Settings, connect Sheets, then restore the backup.
+
+Optional: put the URL and key in a `.env` file (see `.env.example`) instead of typing them in Settings.
+
+## Security note
+
+Anyone who has both the web-app URL **and** the API key can read and write the sheet. Keep both private. Don't commit `.env` to a public repo. Don't store card or account numbers in the notes.
+
+## Deploy
+
+`npm run build` outputs a static site in `dist/`. You can host it on Vercel, Netlify, GitHub Pages or Firebase Hosting.
+
+## Project structure
+
+```
+apps-script/Code.gs          Google Sheets backend
+src/lib/finance.js           All calculations (EMI, projections, health score, insights)
+src/lib/schemas.js           Field definitions → forms, tables, sheet columns
+src/lib/api.js               Sheets / localStorage data layer
+src/context/DataContext.jsx  App state + save/delete
+src/components/              Generic CRUD page, modal, cards
+src/pages/                   Dashboard, data pages, Forecast, Health, Settings
+```
+
+To add a new field, add it to `schemas.js`. The form, the table and the Google Sheet column all pick it up automatically.

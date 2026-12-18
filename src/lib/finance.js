@@ -1,0 +1,481 @@
+// Core finance engine: recurring items, EMIs, savings growth, projections and health insights.
+import { inr, pct, fmtDate, fmtMonths } from './format.js'
+
+export const num = (v) => {
+  const n = parseFloat(v)
+  return isFinite(n) ? n : 0
+}
+
+export function parseDate(s) {
+  if (!s) return null
+  if (s instanceof Date) return s
+  const [y, m, d] = String(s).slice(0, 10).split('-').map(Number)
+  if (!y || !m) return null
+  return new Date(y, m - 1, d || 1)
+}
+
+export const monthIdx = (d) => d.getFullYear() * 12 + d.getMonth()
+export const idxToDate = (i) => new Date(Math.floor(i / 12), i % 12, 1)
+export const monthLabel = (i) => idxToDate(i).toLocaleDateString('en-IN', { month: 'short', year: '2-digit' })
+const daysInMonth = (y, m) => new Date(y, m + 1, 0).getDate()
+
+export function addMonths(d, k) {
+  const y = d.getFullYear()
+  const m = d.getMonth() + k
+  const t = new Date(y, m, 1)
+  return new Date(t.getFullYear(), t.getMonth(), Math.min(d.getDate(), daysInMonth(t.getFullYear(), t.getMonth())))
+}
+
+export const FREQ = { Monthly: 1, Quarterly: 3, 'Half-yearly': 6, Yearly: 12, 'One-time': 0 }
+const mod = (a, b) => ((a % b) + b) % b
+
+/* ---------- Recurring incomes / expenses ---------- */
+
+// Amount after scheduled increments (e.g. +10% every 12 months)
+export function grownAmount(item, idx) {
+  const base = num(item.amount)
+  const s = parseDate(item.startDate)
+  if (!s) return base
+  const every = Math.max(1, num(item.changeEvery) || 12)
+  const steps = Math.max(0, Math.floor((idx - monthIdx(s)) / every))
+  const v = num(item.changeValue)
+  if (item.changeType === 'Percent') return base * Math.pow(1 + v / 100, steps)
+  if (item.changeType === 'Amount') return Math.max(0, base + v * steps)
+  return base
+}
+
+export function isActive(item, idx) {
+  const s = parseDate(item.startDate)
+  const e = parseDate(item.endDate)
+  if (s && idx < monthIdx(s)) return false
+  if (e && idx > monthIdx(e)) return false
+  return true
+}
+
+// Actual cash amount that hits in month idx
+export function recurringInMonth(item, idx, todayIdx) {
+  if (!isActive(item, idx)) return 0
+  const f = FREQ[item.frequency] ?? 1
+  const s = parseDate(item.startDate)
+  const sIdx = s ? monthIdx(s) : todayIdx
+  if (f === 0) return idx === sIdx ? num(item.amount) : 0
+  if (mod(idx - sIdx, f) !== 0) return 0
+  return grownAmount(item, idx)
+}
+
+// Normalised per-month value (yearly ÷ 12 etc.)
+export function monthlyEquivalent(item, idx) {
+  if (!isActive(item, idx)) return 0
+  const f = FREQ[item.frequency] ?? 1
+  if (f === 0) return 0
+  return grownAmount(item, idx) / f
+}
+
+// Next change (increment) date & amount for display
+export function nextChange(item, today = new Date()) {
+  if (!item.changeType || item.changeType === 'None' || !num(item.changeValue)) return null
+  const s = parseDate(item.startDate)
+  if (!s) return null
+  const every = Math.max(1, num(item.changeEvery) || 12)
+  const t = monthIdx(today)
+  const steps = Math.max(0, Math.floor((t - monthIdx(s)) / every)) + 1
+  const idx = monthIdx(s) + steps * every
+  const e = parseDate(item.endDate)
+  if (e && idx > monthIdx(e)) return null
+  return { date: idxToDate(idx), amount: grownAmount(item, idx) }
+}
+
+/* ---------- Loans / EMIs ---------- */
+
+export function calcEmi(P, annualRate, n) {
+  const r = annualRate / 1200
+  if (!P || !n) return 0
+  if (!r) return P / n
+  return (P * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1)
+}
+
+export function loanInfo(l, today = new Date()) {
+  const P = num(l.principal)
+  const n = Math.round(num(l.tenureMonths))
+  const rate = num(l.interestRate)
+  const r = rate / 1200
+  let E = num(l.emiAmount)
+  if (!E) E = calcEmi(P, rate, n)
+  const s = parseDate(l.startDate)
+
+  let paid = 0
+  if (s) {
+    paid = monthIdx(today) - monthIdx(s) + (today.getDate() >= s.getDate() ? 1 : 0)
+    paid = Math.min(Math.max(paid, 0), n)
+  }
+  const remaining = Math.max(0, n - paid)
+  let outstanding
+  if (P) {
+    outstanding = r
+      ? P * Math.pow(1 + r, paid) - (E * (Math.pow(1 + r, paid) - 1)) / r
+      : P - E * paid
+    outstanding = Math.max(0, outstanding)
+    if (!remaining) outstanding = 0
+  } else {
+    outstanding = E * remaining
+  }
+
+  return {
+    ...l,
+    emi: E,
+    principal: P,
+    rate,
+    tenure: n,
+    paid,
+    remaining,
+    outstanding,
+    progress: n ? paid / n : 0,
+    totalPayable: E * n,
+    totalInterest: P ? Math.max(0, E * n - P) : 0,
+    paidAmount: E * paid,
+    remainingAmount: E * remaining,
+    startIdx: s ? monthIdx(s) : null,
+    endIdx: s ? monthIdx(s) + n - 1 : null,
+    emiDay: s ? s.getDate() : null,
+    nextDate: s && remaining > 0 ? addMonths(s, paid) : null,
+    endDate: s && n ? addMonths(s, n - 1) : null,
+    closed: n > 0 && remaining === 0,
+  }
+}
+
+export const loanEmiInMonth = (info, idx) =>
+  info.startIdx != null && idx >= info.startIdx && idx <= info.endIdx ? info.emi : 0
+
+export function amortization(l) {
+  const info = loanInfo(l)
+  const r = info.rate / 1200
+  const s = parseDate(l.startDate)
+  let bal = info.principal
+  const rows = []
+  if (!bal || !info.tenure) return rows
+  for (let k = 0; k < info.tenure; k++) {
+    const interest = bal * r
+    const principal = Math.min(bal, info.emi - interest)
+    bal = Math.max(0, bal - principal)
+    rows.push({ no: k + 1, date: s ? addMonths(s, k) : null, emi: info.emi, interest, principal, balance: bal, paid: k < info.paid })
+  }
+  return rows
+}
+
+/* ---------- Savings ---------- */
+
+export function contributionInMonth(s, idx) {
+  if (!isActive(s, idx)) return 0
+  return num(s.monthlyContribution)
+}
+
+export function monthsToGoal(s) {
+  const goal = num(s.goalAmount)
+  let bal = num(s.currentBalance)
+  if (!goal) return null
+  if (bal >= goal) return 0
+  const c = num(s.monthlyContribution)
+  const r = num(s.expectedReturn) / 1200
+  for (let m = 1; m <= 600; m++) {
+    bal = bal * (1 + r) + c
+    if (bal >= goal) return m
+  }
+  return Infinity
+}
+
+/* ---------- Snapshot (current month) ---------- */
+
+export function snapshot(data, today = new Date()) {
+  const idx = monthIdx(today)
+  const loans = data.Loans.map((l) => loanInfo(l, today))
+
+  const monthlyIncome = data.Incomes.reduce((a, i) => a + monthlyEquivalent(i, idx), 0)
+  let needs = 0
+  let wants = 0
+  const categories = {}
+  data.Expenses.forEach((e) => {
+    const v = monthlyEquivalent(e, idx)
+    if (!v) return
+    if (e.needWant === 'Want') wants += v
+    else needs += v
+    const c = e.category || 'Other'
+    categories[c] = (categories[c] || 0) + v
+  })
+  const monthlyExpenses = needs + wants
+  const monthlyEMI = loans.reduce((a, l) => a + loanEmiInMonth(l, idx), 0)
+  if (monthlyEMI) categories['EMIs'] = monthlyEMI
+  const monthlyContrib = data.Savings.reduce((a, s) => a + contributionInMonth(s, idx), 0)
+  const surplus = monthlyIncome - monthlyExpenses - monthlyEMI - monthlyContrib
+
+  const totalSavings = data.Savings.reduce((a, s) => a + num(s.currentBalance), 0)
+  const liquidSavings = data.Savings.filter((s) => s.liquid === 'Yes').reduce((a, s) => a + num(s.currentBalance), 0)
+  const totalDebt = loans.reduce((a, l) => a + l.outstanding, 0)
+
+  const incomeBySource = {}
+  data.Incomes.forEach((i) => {
+    const v = monthlyEquivalent(i, idx)
+    if (v) incomeBySource[i.source || i.name] = (incomeBySource[i.source || i.name] || 0) + v
+  })
+
+  return {
+    idx, loans, monthlyIncome, monthlyExpenses, needs, wants, monthlyEMI, monthlyContrib, surplus,
+    totalSavings, liquidSavings, totalDebt, netWorth: totalSavings - totalDebt, categories, incomeBySource,
+  }
+}
+
+/* ---------- This month: done vs pending ---------- */
+
+export function thisMonth(data, today = new Date()) {
+  const idx = monthIdx(today)
+  const day = today.getDate()
+  const items = []
+
+  data.Incomes.forEach((i) => {
+    const v = recurringInMonth(i, idx, idx)
+    if (!v) return
+    const d = num(i.payDay) || null
+    items.push({ kind: 'in', name: i.name, sub: i.source, amount: v, day: d, done: d ? d <= day : null })
+  })
+  data.Expenses.forEach((e) => {
+    const v = recurringInMonth(e, idx, idx)
+    if (!v) return
+    const d = num(e.dueDay) || null
+    items.push({ kind: 'out', name: e.name, sub: e.category, amount: v, day: d, done: d ? d <= day : null })
+  })
+  data.Loans.forEach((l) => {
+    const info = loanInfo(l, today)
+    const v = loanEmiInMonth(info, idx)
+    if (!v) return
+    items.push({ kind: 'emi', name: l.name, sub: `EMI · ${l.lender || ''}`, amount: v, day: info.emiDay, done: info.emiDay <= day })
+  })
+  data.Savings.forEach((s) => {
+    const v = contributionInMonth(s, idx)
+    if (!v) return
+    items.push({ kind: 'save', name: s.name, sub: `Saving · ${s.location || ''}`, amount: v, day: null, done: null })
+  })
+  data.OneTime.forEach((o) => {
+    const d = parseDate(o.date)
+    if (!d || monthIdx(d) !== idx) return
+    items.push({
+      kind: o.kind === 'Income' ? 'in' : 'out', name: o.name, sub: `One-time · ${o.category || ''}`,
+      amount: num(o.amount), day: d.getDate(), done: o.status === 'Done' || d.getDate() <= day,
+    })
+  })
+
+  items.sort((a, b) => (a.day ?? 99) - (b.day ?? 99))
+  const out = items.filter((i) => i.kind !== 'in')
+  const sum = (arr) => arr.reduce((a, i) => a + i.amount, 0)
+  const lastDay = daysInMonth(today.getFullYear(), today.getMonth())
+
+  return {
+    items,
+    daysLeft: lastDay - day,
+    incomeTotal: sum(items.filter((i) => i.kind === 'in')),
+    incomePending: sum(items.filter((i) => i.kind === 'in' && i.done === false)),
+    outTotal: sum(out),
+    outPending: sum(out.filter((i) => i.done !== true)),
+  }
+}
+
+/* ---------- Monthly projection ---------- */
+
+export function buildProjection(data, months = 12, today = new Date()) {
+  const t = monthIdx(today)
+  const loans = data.Loans.map((l) => loanInfo(l, today))
+  let balances = data.Savings.map((s) => num(s.currentBalance))
+  let cum = 0
+  let debt = loans.reduce((a, l) => a + l.outstanding, 0)
+  const rows = []
+
+  for (let i = 0; i < months; i++) {
+    const idx = t + i
+    const income = data.Incomes.reduce((a, x) => a + recurringInMonth(x, idx, t), 0)
+    const expenses = data.Expenses.reduce((a, x) => a + recurringInMonth(x, idx, t), 0)
+    const emi = loans.reduce((a, l) => a + loanEmiInMonth(l, idx), 0)
+    const contrib = data.Savings.reduce((a, s) => a + contributionInMonth(s, idx), 0)
+    let oneIncome = 0
+    let oneExpense = 0
+    const events = []
+    data.OneTime.forEach((o) => {
+      const d = parseDate(o.date)
+      if (!d || monthIdx(d) !== idx) return
+      if (o.kind === 'Income') oneIncome += num(o.amount)
+      else oneExpense += num(o.amount)
+      events.push(o)
+    })
+    // loans ending / incomes ending this month
+    loans.forEach((l) => { if (l.endIdx === idx) events.push({ name: `${l.name} last EMI`, kind: 'Info' }) })
+    data.Incomes.forEach((x) => {
+      const e = parseDate(x.endDate)
+      if (e && monthIdx(e) === idx) events.push({ name: `${x.name} ends`, kind: 'Info' })
+    })
+
+    balances = balances.map((b, k) => {
+      const s = data.Savings[k]
+      return b * (1 + num(s.expectedReturn) / 1200) + contributionInMonth(s, idx)
+    })
+    debt = loans.reduce((a, l) => {
+      const fake = new Date(Math.floor(idx / 12), idx % 12, 28)
+      return a + loanInfo(l, fake).outstanding
+    }, 0)
+
+    const totalIn = income + oneIncome
+    const totalOut = expenses + emi + oneExpense
+    const net = totalIn - totalOut - contrib
+    cum += net
+    rows.push({
+      idx, label: monthLabel(idx), income, oneIncome, totalIn, expenses, emi, oneExpense, contrib,
+      totalOut, net, cum, savings: balances.reduce((a, b) => a + b, 0), debt, events,
+    })
+  }
+  return rows
+}
+
+/* ---------- Financial health insights ---------- */
+
+export function insights(data, today = new Date()) {
+  const s = snapshot(data, today)
+  const proj = buildProjection(data, 12, today)
+  const positives = []
+  const negatives = []
+  const tips = []
+  const I = s.monthlyIncome
+
+  if (!I) {
+    return {
+      score: 0, grade: 'No data', s, proj, metrics: [],
+      positives, negatives: ['No active income added yet.'],
+      tips: ['Start by adding your incomes, then expenses, EMIs and savings to unlock insights.'],
+    }
+  }
+
+  const consumed = s.monthlyExpenses + s.monthlyEMI
+  const saveRate = (I - consumed) / I
+  const foir = s.monthlyEMI / I
+  const efMonths = consumed ? s.liquidSavings / consumed : 99
+  const wantsRatio = s.wants / I
+  const needsRatio = (s.needs + s.monthlyEMI) / I
+  const negMonths = proj.filter((r) => r.net < 0)
+  const debtToIncome = s.totalDebt / (I * 12)
+
+  // Score (0-100)
+  let score = 0
+  score += saveRate >= 0.3 ? 25 : saveRate >= 0.2 ? 20 : saveRate >= 0.1 ? 12 : saveRate > 0 ? 6 : 0
+  score += foir <= 0.2 ? 25 : foir <= 0.3 ? 20 : foir <= 0.4 ? 12 : foir <= 0.5 ? 5 : 0
+  score += efMonths >= 6 ? 25 : efMonths >= 3 ? 16 : efMonths >= 1 ? 8 : 0
+  score += wantsRatio <= 0.3 ? 15 : wantsRatio <= 0.4 ? 9 : wantsRatio <= 0.5 ? 3 : 0
+  score += Math.max(0, 10 - negMonths.length * 2)
+  const grade = score >= 80 ? 'Excellent' : score >= 65 ? 'Good' : score >= 45 ? 'Fair' : 'Needs attention'
+
+  const status = (v, good, warn, lowerIsBetter = false) => {
+    if (lowerIsBetter) return v <= good ? 'good' : v <= warn ? 'warn' : 'bad'
+    return v >= good ? 'good' : v >= warn ? 'warn' : 'bad'
+  }
+
+  const metrics = [
+    { label: 'Savings rate', value: pct(saveRate), target: '≥ 20%', status: status(saveRate, 0.2, 0.1), hint: 'Income not spent on expenses or EMIs' },
+    { label: 'EMI to income (FOIR)', value: pct(foir), target: '≤ 30%', status: status(foir, 0.3, 0.4, true), hint: 'Share of income going to loan EMIs' },
+    { label: 'Emergency fund', value: efMonths >= 99 ? '∞' : `${efMonths.toFixed(1)} mo`, target: '≥ 6 months', status: status(efMonths, 6, 3), hint: 'Liquid savings ÷ monthly outflow' },
+    { label: 'Needs (50/30/20)', value: pct(needsRatio), target: '≤ 50%', status: status(needsRatio, 0.5, 0.6, true), hint: 'Essential expenses + EMIs vs income' },
+    { label: 'Wants (50/30/20)', value: pct(wantsRatio), target: '≤ 30%', status: status(wantsRatio, 0.3, 0.4, true), hint: 'Lifestyle spending vs income' },
+    { label: 'Debt to annual income', value: pct(debtToIncome), target: '≤ 100%', status: status(debtToIncome, 1, 2.5, true), hint: 'Outstanding loans ÷ yearly income' },
+  ]
+
+  // Savings rate
+  if (saveRate >= 0.3) positives.push(`Strong savings rate of ${pct(saveRate)} — you keep ${inr(I - consumed)} of every month's income.`)
+  else if (saveRate >= 0.2) positives.push(`Healthy savings rate of ${pct(saveRate)}.`)
+  else if (saveRate > 0) {
+    negatives.push(`Savings rate is only ${pct(saveRate)} (target 20%+).`)
+    tips.push(`Cut about ${inr(I * 0.2 - (I - consumed))}/month from expenses to reach a 20% savings rate.`)
+  } else {
+    negatives.push(`You spend more than you earn: monthly shortfall of ${inr(consumed - I)}.`)
+    tips.push('Top priority: reduce "Want" expenses and avoid any new loans until income covers outflow.')
+  }
+
+  // EMI burden
+  if (s.monthlyEMI === 0) positives.push('You have no running EMIs — zero debt burden.')
+  else if (foir <= 0.3) positives.push(`EMI burden is manageable at ${pct(foir)} of income.`)
+  else {
+    negatives.push(`EMIs take ${pct(foir)} of income (banks prefer under 30–40%).`)
+    tips.push('Avoid new loans; consider prepaying the highest-interest loan or refinancing at a lower rate.')
+  }
+
+  // Emergency fund
+  if (consumed) {
+    if (efMonths >= 6) positives.push(`Emergency fund covers ${efMonths.toFixed(1)} months of expenses.`)
+    else {
+      negatives.push(`Emergency fund covers only ${efMonths.toFixed(1)} months (target 6).`)
+      const gap = consumed * 6 - s.liquidSavings
+      const surplus = Math.max(s.surplus, 0)
+      tips.push(
+        `Build ${inr(gap)} more in liquid savings (savings account / liquid fund / FD)` +
+          (surplus ? ` — at your current free cash of ${inr(surplus)}/month that takes about ${fmtMonths(Math.ceil(gap / surplus))}.` : '.')
+      )
+    }
+  }
+
+  // Wants
+  if (wantsRatio > 0.3) {
+    negatives.push(`"Want" spending is ${pct(wantsRatio)} of income (guideline 30%).`)
+    const topWants = data.Expenses.filter((e) => e.needWant === 'Want')
+      .map((e) => ({ n: e.name, v: monthlyEquivalent(e, s.idx) }))
+      .sort((a, b) => b.v - a.v).slice(0, 3)
+    if (topWants.length) tips.push(`Review your biggest wants: ${topWants.map((w) => `${w.n} (${inr(w.v)})`).join(', ')}.`)
+  }
+
+  // Top category
+  const cats = Object.entries(s.categories).filter(([k]) => k !== 'EMIs').sort((a, b) => b[1] - a[1])
+  if (cats.length && cats[0][1] / I > 0.25 && cats[0][0] !== 'Rent / Housing')
+    negatives.push(`"${cats[0][0]}" alone takes ${pct(cats[0][1] / I)} of your income.`)
+
+  // Subscriptions
+  const subs = data.Expenses.filter((e) => e.category === 'Subscriptions')
+  if (subs.length >= 3) tips.push(`You have ${subs.length} subscriptions (${inr(subs.reduce((a, e) => a + monthlyEquivalent(e, s.idx), 0))}/month) — cancel any you rarely use.`)
+
+  // Insurance
+  if (!data.Expenses.some((e) => e.category === 'Insurance'))
+    tips.push('No insurance premium recorded — make sure you have health insurance and (if anyone depends on you) term life cover.')
+
+  // Projection
+  if (negMonths.length) {
+    negatives.push(`${negMonths.length} of the next 12 months show negative cash flow (first: ${negMonths[0].label}, ${inr(negMonths[0].net)}).`)
+    tips.push(`Set aside money now for ${negMonths[0].label} — check planned one-time expenses that month.`)
+  } else positives.push('Cash flow stays positive in every one of the next 12 months.')
+
+  // Loans ending soon
+  s.loans.filter((l) => !l.closed && l.remaining > 0 && l.remaining <= 6).forEach((l) => {
+    positives.push(`${l.name} closes in ${l.remaining} month(s) — frees ${inr(l.emi)}/month after ${fmtDate(l.endDate)}.`)
+    tips.push(`When ${l.name} ends, redirect its ${inr(l.emi)} EMI into a SIP/RD instead of spending it.`)
+  })
+
+  // Highest-interest loan
+  const active = s.loans.filter((l) => !l.closed && l.outstanding > 0 && l.rate)
+  if (active.length > 1) {
+    const top = [...active].sort((a, b) => b.rate - a.rate)[0]
+    tips.push(`Prepay ${top.name} first (${top.rate}% interest, ${inr(top.outstanding)} outstanding) — highest rate = biggest saving.`)
+  }
+  if (active.some((l) => l.rate >= 14)) negatives.push('You carry high-interest debt (14%+). Clearing it beats most investment returns.')
+
+  // Income
+  const endingIncomes = data.Incomes.filter((x) => {
+    const e = parseDate(x.endDate)
+    return e && monthIdx(e) >= s.idx && monthIdx(e) - s.idx <= 6
+  })
+  endingIncomes.forEach((x) => negatives.push(`Income "${x.name}" ends on ${fmtDate(x.endDate)} — plan a replacement.`))
+  const sources = Object.values(s.incomeBySource)
+  if (sources.length === 1) tips.push('All income comes from one source — consider a small side income for safety.')
+  else if (sources.length > 1) positives.push(`Income is spread across ${sources.length} sources.`)
+  if (data.Incomes.some((x) => x.changeType && x.changeType !== 'None' && num(x.changeValue) > 0))
+    positives.push('Your income is set to grow over time.')
+
+  // Savings / investments
+  const types = new Set(data.Savings.map((x) => x.type))
+  if (!data.Savings.length) tips.push('Start a monthly SIP or RD — even ₹1,000/month builds the habit.')
+  else if (types.size === 1) tips.push(`All savings are in "${[...types][0]}". Diversify across FD, mutual funds, PF/PPF and gold.`)
+  else positives.push(`Savings are diversified across ${types.size} instrument types.`)
+  if (s.monthlyContrib / I >= 0.15) positives.push(`You invest ${pct(s.monthlyContrib / I)} of income automatically every month.`)
+
+  if (s.surplus > 0) tips.push(`You have ${inr(s.surplus)}/month unallocated — assign it to a goal (emergency fund, SIP or loan prepayment) so it isn't spent by accident.`)
+
+  return { score, grade, metrics, positives, negatives, tips, s, proj }
+}

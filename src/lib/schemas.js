@@ -1,0 +1,87 @@
+// Field definitions drive forms, tables and the Google Sheet columns.
+const FREQS = ['Monthly', 'Quarterly', 'Half-yearly', 'Yearly', 'One-time']
+const CHANGE = ['None', 'Percent', 'Amount']
+
+export const EXPENSE_CATEGORIES = [
+  'Rent / Housing', 'Food & Groceries', 'Utilities & Bills', 'Transport & Fuel', 'Insurance', 'Health',
+  'Education', 'Family Support', 'Subscriptions', 'Shopping', 'Entertainment', 'Eating Out', 'Travel',
+  'Personal Care', 'Gifts & Donations', 'Other',
+]
+
+const growth = [
+  { key: 'changeType', label: 'Change over time', type: 'select', options: CHANGE, default: 'None', help: 'Hike / increment type' },
+  { key: 'changeValue', label: 'Change value', type: 'number', help: '% or ₹ per step (negative = decrease)' },
+  { key: 'changeEvery', label: 'Change every (months)', type: 'number', default: 12 },
+]
+
+export const schemas = {
+  Incomes: [
+    { key: 'name', label: 'Income name', type: 'text', required: true, table: true, placeholder: 'Salary' },
+    { key: 'source', label: 'Company / source', type: 'text', table: true, placeholder: 'ABC Pvt Ltd' },
+    { key: 'category', label: 'Type', type: 'select', options: ['Salary', 'Freelance', 'Business', 'Rental', 'Interest / Dividend', 'Bonus', 'Other'], default: 'Salary' },
+    { key: 'amount', label: 'Amount (₹)', type: 'number', required: true, table: 'money' },
+    { key: 'frequency', label: 'Frequency', type: 'select', options: FREQS, default: 'Monthly', table: true },
+    { key: 'payDay', label: 'Pay day (1-31)', type: 'number', help: 'Day of month credited' },
+    { key: 'startDate', label: 'Start date', type: 'date', required: true, table: 'date' },
+    { key: 'endDate', label: 'End date', type: 'date', table: 'date', help: 'Leave empty if ongoing' },
+    ...growth,
+    { key: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+  Expenses: [
+    { key: 'name', label: 'Expense name', type: 'text', required: true, table: true, placeholder: 'House rent' },
+    { key: 'category', label: 'Category', type: 'select', options: EXPENSE_CATEGORIES, default: 'Other', table: true },
+    { key: 'needWant', label: 'Need or want', type: 'select', options: ['Need', 'Want'], default: 'Need', table: true },
+    { key: 'amount', label: 'Amount (₹)', type: 'number', required: true, table: 'money' },
+    { key: 'frequency', label: 'Frequency', type: 'select', options: FREQS, default: 'Monthly', table: true },
+    { key: 'dueDay', label: 'Due day (1-31)', type: 'number' },
+    { key: 'paymentMode', label: 'Paid via', type: 'select', options: ['UPI', 'Bank transfer', 'Credit card', 'Debit card', 'Cash', 'Auto-debit'], default: 'UPI' },
+    { key: 'startDate', label: 'Start date', type: 'date', required: true },
+    { key: 'endDate', label: 'End date', type: 'date', table: 'date', help: 'Leave empty if ongoing' },
+    ...growth,
+    { key: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+  Loans: [
+    { key: 'name', label: 'Loan name', type: 'text', required: true, table: true, placeholder: 'Bike loan' },
+    { key: 'lender', label: 'Lender (bank / NBFC / app)', type: 'text', table: true, placeholder: 'HDFC Bank' },
+    { key: 'loanType', label: 'Loan type', type: 'select', options: ['Home', 'Vehicle', 'Personal', 'Education', 'Consumer durable', 'Credit card EMI', 'Gold', 'Other'], default: 'Personal' },
+    { key: 'principal', label: 'Loan amount / principal (₹)', type: 'number' },
+    { key: 'interestRate', label: 'Interest rate (% p.a.)', type: 'number' },
+    { key: 'tenureMonths', label: 'Total tenure (months)', type: 'number', required: true },
+    { key: 'emiAmount', label: 'EMI amount (₹)', type: 'number', help: 'Leave empty to auto-calculate from principal, rate & tenure' },
+    { key: 'startDate', label: 'First EMI date', type: 'date', required: true, help: 'Its day = monthly EMI date' },
+    { key: 'debitAccount', label: 'Debited from (account)', type: 'text' },
+    { key: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+  Savings: [
+    { key: 'name', label: 'Saving / investment name', type: 'text', required: true, table: true, placeholder: 'Emergency fund' },
+    { key: 'type', label: 'Type', type: 'select', options: ['Savings account', 'Fixed deposit', 'Recurring deposit', 'Mutual fund / SIP', 'Stocks', 'PPF', 'EPF / PF', 'NPS', 'Gold', 'Crypto', 'Cash', 'Other'], default: 'Savings account', table: true },
+    { key: 'location', label: 'Where saved (bank / app / platform)', type: 'text', table: true, placeholder: 'SBI, Groww, Zerodha…' },
+    { key: 'currentBalance', label: 'Current value (₹)', type: 'number', required: true, table: 'money' },
+    { key: 'monthlyContribution', label: 'Monthly contribution (₹)', type: 'number', table: 'money' },
+    { key: 'expectedReturn', label: 'Expected return (% p.a.)', type: 'number' },
+    { key: 'liquid', label: 'Usable in emergency?', type: 'select', options: ['Yes', 'No'], default: 'Yes', help: 'Can you withdraw within a few days?' },
+    { key: 'startDate', label: 'Contribution start', type: 'date' },
+    { key: 'endDate', label: 'Contribution end / maturity', type: 'date' },
+    { key: 'goalAmount', label: 'Goal amount (₹)', type: 'number' },
+    { key: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+  OneTime: [
+    { key: 'name', label: 'Description', type: 'text', required: true, table: true, placeholder: 'New phone / Diwali gifts / Bonus' },
+    { key: 'kind', label: 'Expense or income', type: 'select', options: ['Expense', 'Income'], default: 'Expense', table: true },
+    { key: 'category', label: 'Category', type: 'select', options: [...EXPENSE_CATEGORIES, 'Bonus', 'Gift received', 'Refund'], default: 'Other', table: true },
+    { key: 'amount', label: 'Amount (₹)', type: 'number', required: true, table: 'money' },
+    { key: 'date', label: 'Date', type: 'date', required: true, table: 'date' },
+    { key: 'status', label: 'Status', type: 'select', options: ['Done', 'Planned'], default: 'Done', table: true },
+    { key: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+}
+
+export function defaults(sheet) {
+  const d = new Date()
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const o = sheet === 'OneTime' ? { date: today } : sheet === 'Savings' ? {} : { startDate: today }
+  schemas[sheet].forEach((f) => {
+    if (f.default !== undefined) o[f.key] = f.default
+  })
+  return o
+}

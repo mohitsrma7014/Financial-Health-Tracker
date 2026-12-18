@@ -1,0 +1,230 @@
+import { useMemo } from 'react'
+import EntityPage from '../components/EntityPage.jsx'
+import { useData } from '../context/DataContext.jsx'
+import { monthlyEquivalent, monthIdx, nextChange, loanInfo, amortization, monthsToGoal, isActive, parseDate, num } from '../lib/finance.js'
+import { inr, inrShort, fmtDate, fmtMonths, pct } from '../lib/format.js'
+import { Stat, Progress, Badge, Card } from '../components/UI.jsx'
+
+const NOW = monthIdx(new Date())
+
+function statusBadge(r) {
+  const s = parseDate(r.startDate)
+  const e = parseDate(r.endDate)
+  if (s && monthIdx(s) > NOW) return <Badge tone="blue">Upcoming</Badge>
+  if (e && monthIdx(e) < NOW) return <Badge>Ended</Badge>
+  if (e && monthIdx(e) - NOW <= 3) return <Badge tone="amber">Ends {fmtDate(e)}</Badge>
+  return <Badge tone="green">Active</Badge>
+}
+
+function changeText(r) {
+  const nc = nextChange(r)
+  if (!nc) return <span className="muted">Fixed</span>
+  const v = r.changeType === 'Percent' ? `${r.changeValue}%` : inrShort(r.changeValue)
+  return <span title={`Every ${r.changeEvery || 12} months`}>{num(r.changeValue) >= 0 ? '▲' : '▼'} {v} → {inrShort(nc.amount)} <small className="muted">({fmtDate(nc.date)})</small></span>
+}
+
+/* ---------- Incomes ---------- */
+export function IncomesPage() {
+  const { data } = useData()
+  const total = data.Incomes.reduce((a, i) => a + monthlyEquivalent(i, NOW), 0)
+  return (
+    <EntityPage
+      sheet="Incomes"
+      title="Incomes"
+      subtitle="Salary, freelance, rent, interest — with end dates and yearly hikes"
+      addLabel="Add income"
+      top={
+        <div className="stats">
+          <Stat label="Monthly income (now)" value={inr(total)} tone="pos" />
+          <Stat label="Yearly income" value={inrShort(total * 12)} />
+          <Stat label="Active sources" value={data.Incomes.filter((i) => isActive(i, NOW)).length} />
+        </div>
+      }
+      extraColumns={[
+        { label: 'Per month now', render: (r) => <b>{inr(monthlyEquivalent(r, NOW))}</b> },
+        { label: 'Next change', render: changeText },
+        { label: 'Status', render: statusBadge },
+      ]}
+    />
+  )
+}
+
+/* ---------- Expenses ---------- */
+export function ExpensesPage() {
+  const { data } = useData()
+  const list = data.Expenses.map((e) => ({ e, v: monthlyEquivalent(e, NOW) }))
+  const total = list.reduce((a, x) => a + x.v, 0)
+  const wants = list.filter((x) => x.e.needWant === 'Want').reduce((a, x) => a + x.v, 0)
+  return (
+    <EntityPage
+      sheet="Expenses"
+      title="Regular expenses"
+      subtitle="Rent, bills, food, subscriptions, insurance — anything that repeats"
+      addLabel="Add expense"
+      sortBy={(a, b) => monthlyEquivalent(b, NOW) - monthlyEquivalent(a, NOW)}
+      top={
+        <div className="stats">
+          <Stat label="Monthly expenses" value={inr(total)} />
+          <Stat label="Needs" value={inr(total - wants)} sub={total ? pct((total - wants) / total) : ''} />
+          <Stat label="Wants" value={inr(wants)} sub={total ? pct(wants / total) : ''} />
+          <Stat label="Yearly total" value={inrShort(total * 12)} />
+        </div>
+      }
+      extraColumns={[
+        { label: 'Per month now', render: (r) => <b>{inr(monthlyEquivalent(r, NOW))}</b> },
+        { label: 'Next change', render: changeText },
+        { label: 'Status', render: statusBadge },
+      ]}
+    />
+  )
+}
+
+/* ---------- Loans / EMIs ---------- */
+function Schedule({ loan }) {
+  const rows = amortization(loan)
+  const info = loanInfo(loan)
+  return (
+    <div className="loan-detail">
+      <div className="stats compact">
+        <Stat label="Total payable" value={inr(info.totalPayable)} />
+        <Stat label="Total interest" value={inr(info.totalInterest)} />
+        <Stat label="Paid so far" value={inr(info.paidAmount)} sub={`${info.paid} EMIs`} />
+        <Stat label="Still to pay" value={inr(info.remainingAmount)} sub={`${info.remaining} EMIs`} />
+        <Stat label="Loan ends" value={fmtDate(info.endDate)} />
+      </div>
+      {rows.length > 0 ? (
+        <div className="table-wrap schedule">
+          <table>
+            <thead><tr><th>#</th><th>Date</th><th>EMI</th><th>Interest</th><th>Principal</th><th>Balance</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.no} className={r.paid ? 'paid' : ''}>
+                  <td>{r.no}</td><td>{fmtDate(r.date)}</td><td className="num">{inr(r.emi)}</td>
+                  <td className="num">{inr(r.interest)}</td><td className="num">{inr(r.principal)}</td><td className="num">{inr(r.balance)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <p className="muted small">Add principal and interest rate to see the full repayment schedule.</p>}
+    </div>
+  )
+}
+
+export function LoansPage() {
+  const { data } = useData()
+  const infos = useMemo(() => data.Loans.map((l) => loanInfo(l)), [data.Loans])
+  const active = infos.filter((l) => !l.closed)
+  return (
+    <EntityPage
+      sheet="Loans"
+      title="Loans & EMIs"
+      subtitle="Tap a loan to see its full repayment schedule"
+      addLabel="Add loan / EMI"
+      sortBy={(a, b) => loanInfo(a).remaining - loanInfo(b).remaining}
+      top={
+        <>
+          <div className="stats">
+            <Stat label="Monthly EMIs" value={inr(active.reduce((a, l) => a + (l.startIdx <= NOW ? l.emi : 0), 0))} />
+            <Stat label="Total outstanding" value={inr(active.reduce((a, l) => a + l.outstanding, 0))} tone="neg" />
+            <Stat label="Still to pay (EMIs)" value={inr(active.reduce((a, l) => a + l.remainingAmount, 0))} />
+            <Stat label="Running loans" value={active.length} />
+          </div>
+          {active.length > 0 && (
+            <div className="loan-cards">
+              {active.map((l) => (
+                <Card key={l.id} className="loan-card">
+                  <div className="row between"><b>{l.name}</b><Badge tone="blue">{l.loanType}</Badge></div>
+                  <div className="muted small">{l.lender}{l.rate ? ` · ${l.rate}% p.a.` : ''}</div>
+                  <div className="big">{inr(l.emi)}<small className="muted"> /month</small></div>
+                  <Progress value={l.progress} tone="green" />
+                  <div className="row between small"><span>{l.paid}/{l.tenure} paid</span><span>{fmtMonths(l.remaining)} left</span></div>
+                  <div className="row between small muted"><span>Next: {fmtDate(l.nextDate)}</span><span>Ends: {fmtDate(l.endDate)}</span></div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </>
+      }
+      extraColumns={[
+        { label: 'EMI', render: (r) => <b>{inr(loanInfo(r).emi)}</b> },
+        { label: 'EMI date', render: (r) => { const i = loanInfo(r); return i.emiDay ? `${i.emiDay} of month` : '—' } },
+        { label: 'Paid / total', render: (r) => { const i = loanInfo(r); return `${i.paid}/${i.tenure}` } },
+        { label: 'Remaining', render: (r) => { const i = loanInfo(r); return i.closed ? <Badge tone="green">Closed</Badge> : fmtMonths(i.remaining) } },
+        { label: 'Next EMI', render: (r) => fmtDate(loanInfo(r).nextDate) },
+        { label: 'Outstanding', render: (r) => inr(loanInfo(r).outstanding) },
+      ]}
+      detail={(r) => <Schedule loan={r} />}
+    />
+  )
+}
+
+/* ---------- Savings ---------- */
+export function SavingsPage() {
+  const { data } = useData()
+  const total = data.Savings.reduce((a, s) => a + num(s.currentBalance), 0)
+  const liquid = data.Savings.filter((s) => s.liquid === 'Yes').reduce((a, s) => a + num(s.currentBalance), 0)
+  const contrib = data.Savings.reduce((a, s) => a + (isActive(s, NOW) ? num(s.monthlyContribution) : 0), 0)
+  const byLoc = {}
+  data.Savings.forEach((s) => { const k = s.location || 'Unspecified'; byLoc[k] = (byLoc[k] || 0) + num(s.currentBalance) })
+  return (
+    <EntityPage
+      sheet="Savings"
+      title="Savings & investments"
+      subtitle="Where your money is kept, how it grows, and progress to goals"
+      addLabel="Add saving"
+      top={
+        <>
+          <div className="stats">
+            <Stat label="Total saved" value={inr(total)} tone="pos" />
+            <Stat label="Liquid (emergency usable)" value={inr(liquid)} />
+            <Stat label="Monthly contribution" value={inr(contrib)} />
+            <Stat label="Locations" value={Object.keys(byLoc).length} sub={Object.entries(byLoc).map(([k, v]) => `${k} ${inrShort(v)}`).slice(0, 3).join(' · ')} />
+          </div>
+        </>
+      }
+      extraColumns={[
+        { label: 'Liquid', render: (r) => (r.liquid === 'Yes' ? <Badge tone="green">Yes</Badge> : <Badge>No</Badge>) },
+        { label: 'Return', render: (r) => (r.expectedReturn ? `${r.expectedReturn}%` : '—') },
+        {
+          label: 'Goal',
+          render: (r) => {
+            if (!num(r.goalAmount)) return <span className="muted">—</span>
+            const m = monthsToGoal(r)
+            return (
+              <div style={{ minWidth: 140 }}>
+                <Progress value={num(r.currentBalance) / num(r.goalAmount)} />
+                <small className="muted">{inrShort(r.goalAmount)} · {m === 0 ? 'reached 🎉' : m === Infinity ? 'add contribution' : `in ${fmtMonths(m)}`}</small>
+              </div>
+            )
+          },
+        },
+      ]}
+    />
+  )
+}
+
+/* ---------- One-time ---------- */
+export function OneTimePage() {
+  const { data } = useData()
+  const thisMonth = data.OneTime.filter((o) => { const d = parseDate(o.date); return d && monthIdx(d) === NOW })
+  const planned = data.OneTime.filter((o) => { const d = parseDate(o.date); return d && monthIdx(d) >= NOW && o.kind !== 'Income' && o.status === 'Planned' })
+  const sum = (a, k) => a.filter((o) => (k ? o.kind === k : true)).reduce((x, o) => x + num(o.amount), 0)
+  return (
+    <EntityPage
+      sheet="OneTime"
+      title="Irregular / one-time"
+      subtitle="Unplanned spends, planned big purchases, bonuses, gifts — included in forecasts by date"
+      addLabel="Add entry"
+      sortBy={(a, b) => String(b.date).localeCompare(String(a.date))}
+      top={
+        <div className="stats">
+          <Stat label="This month spent" value={inr(sum(thisMonth, 'Expense'))} />
+          <Stat label="This month received" value={inr(sum(thisMonth, 'Income'))} tone="pos" />
+          <Stat label="Planned upcoming spends" value={inr(sum(planned))} sub={`${planned.length} items`} />
+          <Stat label="Last 12 months spent" value={inrShort(data.OneTime.filter((o) => { const d = parseDate(o.date); return d && o.kind !== 'Income' && NOW - monthIdx(d) < 12 && monthIdx(d) <= NOW }).reduce((a, o) => a + num(o.amount), 0))} />
+        </div>
+      }
+    />
+  )
+}
