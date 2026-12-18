@@ -109,6 +109,20 @@ export const schemas = {
     { key: 'goalAmount', label: 'Goal amount (₹)', type: 'number' },
     { key: 'notes', label: 'Notes', type: 'textarea' },
   ],
+  Goals: [
+    { key: 'name', label: 'Goal', type: 'text', required: true, table: true, placeholder: 'New phone / Sister\'s wedding / Medical emergency' },
+    { key: 'goalType', label: 'Type', type: 'select', options: ['Purchase', 'Occasion / event', 'Travel', 'Emergency / urgent', 'Education', 'Home / vehicle', 'Other'], default: 'Purchase', table: true },
+    { key: 'targetAmount', label: 'Amount needed (₹)', type: 'number', required: true, table: 'money' },
+    { key: 'targetDate', label: 'Needed by', type: 'date', required: true, table: 'date', help: 'Emergency right now? Use today' },
+    { key: 'savedSoFar', label: 'Already set aside (₹)', type: 'number', table: 'money' },
+    { key: 'priority', label: 'Priority', type: 'select', options: ['High', 'Medium', 'Low'], default: 'Medium', help: 'Higher priority goals get your free cash first' },
+    {
+      key: 'fundFrom', label: 'Pay for it from', type: 'select', options: ['Free cash + spare savings', 'Free cash only', 'Savings only'], default: 'Free cash + spare savings',
+      help: 'Spare savings = liquid savings above a 3-month emergency reserve',
+    },
+    { key: 'status', label: 'Status', type: 'select', options: ['Active', 'Achieved', 'Cancelled'], default: 'Active' },
+    { key: 'notes', label: 'Notes', type: 'textarea' },
+  ],
   OneTime: [
     { key: 'name', label: 'Description', type: 'text', required: true, table: true, placeholder: 'New phone / Diwali gifts / Bonus' },
     { key: 'kind', label: 'Expense or income', type: 'select', options: ['Expense', 'Income'], default: 'Expense', table: true },
@@ -123,7 +137,10 @@ export const schemas = {
 export function defaults(sheet) {
   const d = new Date()
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-  const o = sheet === 'OneTime' ? { date: today } : sheet === 'Savings' || sheet === 'Loans' ? {} : { startDate: today }
+  const in6 = new Date(d.getFullYear(), d.getMonth() + 6, d.getDate())
+  const o = sheet === 'OneTime' ? { date: today }
+    : sheet === 'Goals' ? { targetDate: `${in6.getFullYear()}-${String(in6.getMonth() + 1).padStart(2, '0')}-${String(in6.getDate()).padStart(2, '0')}` }
+    : sheet === 'Savings' || sheet === 'Loans' ? {} : { startDate: today }
   schemas[sheet].forEach((f) => {
     if (f.default !== undefined) o[f.key] = f.default
   })

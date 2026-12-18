@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { Check, Landmark, Receipt, Sparkles, BellRing, AlertTriangle, CalendarClock, CheckCircle2 } from 'lucide-react'
 import { useData } from '../context/DataContext.jsx'
 import { usePrefs } from '../lib/prefs.jsx'
-import { dues } from '../lib/finance.js'
+import { dues, monthItems, monthIdx, paymentId } from '../lib/finance.js'
 import { inr, inrShort, fmtDate } from '../lib/format.js'
 import { Card, Stat, Empty, Badge, DateChip } from './UI.jsx'
 
@@ -56,6 +56,37 @@ export function DueRow({ d }) {
         <div className={`due-when ${d.status}`}>{whenText(d)}</div>
       </div>
     </div>
+  )
+}
+
+/** This month's occurrence of a bill / EMI with a paid tick (for the Expenses & Loans pages) */
+export function ThisMonthTick({ sheet, item }) {
+  const { data, save, remove } = useData()
+  const { prefs } = usePrefs()
+  const now = new Date()
+  const occ = monthItems(data, monthIdx(now)).find((i) => i.id === item.id && i.sheet === sheet)
+  if (!occ) return <span className="muted small">Not due this month</span>
+  if (!occ.date) return <span className="muted small" title="Edit and set a due day to get reminders and a paid tick">Set a due day for reminders</span>
+  const id = paymentId(item.id, occ.date)
+  const paid = data.Payments.find((p) => p.id === id)
+  const t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const days = Math.round((occ.date - t0) / 86400000)
+  const since = prefs.duesSince ? new Date(prefs.duesSince + 'T00:00:00') : null
+  const untracked = since && occ.date < since // before reminders started: don't call it overdue
+  const toggle = (e) => {
+    e.stopPropagation()
+    if (paid) return remove('Payments', id)
+    save('Payments', { id, sheet, itemId: item.id, name: item.name, dueDate: iso(occ.date), amount: Math.round(occ.amount), paidOn: todayIso() })
+  }
+  return (
+    <span className="month-tick" onClick={(e) => e.stopPropagation()}>
+      <button className={`pay-check ${paid ? 'on' : ''}`} style={{ width: 22, height: 22, borderRadius: 7 }} onClick={toggle} title={paid ? 'Paid — click to undo' : 'Mark this month as paid'}>
+        {paid && <Check size={14} strokeWidth={3} />}
+      </button>
+      <span className={`due-when ${paid ? 'paid' : untracked ? '' : days < 0 ? 'overdue' : days === 0 ? 'today' : ''}`} style={{ marginTop: 0 }}>
+        {paid ? `Paid ${fmtDate(paid.paidOn || occ.date).slice(0, 6)}` : untracked ? `Was due ${fmtDate(occ.date).slice(0, 6)}` : days < 0 ? `${-days}d overdue` : days === 0 ? 'Due today' : `Due ${fmtDate(occ.date).slice(0, 6)}`}
+      </span>
+    </span>
   )
 }
 

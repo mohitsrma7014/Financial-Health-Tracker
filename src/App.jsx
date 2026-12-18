@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   LayoutDashboard, TrendingUp, HeartPulse, ArrowDownLeft, ArrowUpRight, Landmark, PiggyBank, Sparkles,
-  Settings as SettingsIcon, Plus, Menu, Moon, Sun, Cloud, HardDrive, X, Bell,
+  Settings as SettingsIcon, Plus, Menu, Moon, Sun, Cloud, HardDrive, X, Bell, Target,
 } from 'lucide-react'
 import { useData } from './context/DataContext.jsx'
 import { useTheme } from './lib/theme.jsx'
@@ -14,12 +14,14 @@ import Dashboard from './pages/Dashboard.jsx'
 import Insights from './pages/Insights.jsx'
 import Projection from './pages/Projection.jsx'
 import Settings from './pages/Settings.jsx'
+import GoalsPage from './pages/Goals.jsx'
 import { IncomesPage, ExpensesPage, LoansPage, SavingsPage, OneTimePage, LoanPreview } from './pages/DataPages.jsx'
 
 export const NAV = [
   { group: 'Overview', items: [
     { id: 'Dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'Dues', label: 'Dues & reminders', icon: Bell },
+    { id: 'Goals', label: 'Goals & planning', icon: Target, sheet: 'Goals' },
     { id: 'Projection', label: 'Forecast', icon: TrendingUp },
     { id: 'Insights', label: 'Health', icon: HeartPulse },
   ] },
@@ -40,6 +42,7 @@ export const ADD_TYPES = [
   { sheet: 'Loans', label: 'Loan / EMI', desc: 'Running or new loan', icon: Landmark, tone: 'emi' },
   { sheet: 'Savings', label: 'Saving / investment', desc: 'FD, SIP, PF, gold…', icon: PiggyBank, tone: 'save' },
   { sheet: 'OneTime', label: 'One-time entry', desc: 'Unplanned spend, bonus, gift', icon: Sparkles, tone: '' },
+  { sheet: 'Goals', label: 'Goal / plan', desc: 'Purchase, occasion, trip, emergency', icon: Target, tone: 'save' },
 ]
 
 function QuickAdd({ initialSheet, onClose, go }) {
@@ -121,6 +124,7 @@ export default function App() {
   const pages = {
     Dashboard: <Dashboard go={go} onAdd={(sheet) => setAdding({ sheet })} />,
     Dues: <DuesPage go={go} />,
+    Goals: <GoalsPage />,
     Incomes: <IncomesPage />,
     Expenses: <ExpensesPage />,
     Loans: <LoansPage />,

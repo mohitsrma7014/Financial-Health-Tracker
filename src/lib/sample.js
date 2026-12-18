@@ -38,6 +38,11 @@ export const sampleData = {
     { id: 's-r1', sheet: 'Expenses', itemId: 's-e1', effectiveDate: iso(Y, M - 2, 1), amount: 10000, changeType: 'Amount', changeValue: 500, changeEvery: 12, note: 'Landlord raised rent' },
     { id: 's-r2', sheet: 'Savings', itemId: 's-s2', effectiveDate: iso(Y, M + 2, 1), monthlyContribution: 7000, note: 'Step up SIP' },
   ],
+  Goals: [
+    { id: 's-g1', name: 'New laptop', goalType: 'Purchase', targetAmount: 80000, targetDate: iso(Y, M + 4, 15), savedSoFar: 10000, priority: 'Medium', fundFrom: 'Free cash only', status: 'Active' },
+    { id: 's-g2', name: "Sister's wedding gift", goalType: 'Occasion / event', targetAmount: 50000, targetDate: iso(Y, M + 2, 10), savedSoFar: 0, priority: 'High', fundFrom: 'Free cash + spare savings', status: 'Active' },
+    { id: 's-g3', name: 'Goa trip', goalType: 'Travel', targetAmount: 120000, targetDate: iso(Y, M + 3, 1), savedSoFar: 0, priority: 'Low', fundFrom: 'Free cash only', status: 'Active' },
+  ],
   OneTime: [
     { id: 's-o1', name: 'Trip with friends', kind: 'Expense', category: 'Travel', amount: 15000, date: iso(Y, M + 1, 20), status: 'Planned' },
     { id: 's-o2', name: 'Laptop repair', kind: 'Expense', category: 'Shopping', amount: 4500, date: iso(Y, M, 4), status: 'Done' },

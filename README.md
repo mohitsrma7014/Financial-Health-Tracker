@@ -26,6 +26,12 @@ Months before that date keep their old values, and every change is listed in the
 
 The **Dues** page and the dashboard list every EMI, and optionally every bill that has a due day, due within your reminder window (20 days by default; you can change it). Tick the **green box** when you pay. Anything not ticked stays as an alert, past-due items turn **overdue** in red, and the bell shows how many are open. Turn on **browser notifications** in Settings to get a pop-up for anything due within 3 days while the app is open. Paid marks are saved in the `Payments` tab.
 
+## Goals & planning
+
+Add a purchase, an occasion, a trip or an emergency with an amount, a date and a priority. The app shares your forecast free cash between goals (high priority and emergencies go first), can also use spare savings (liquid savings above a 3-month emergency reserve), and tells you for each goal whether it is **on track** or **short**. It also gives you the monthly set-aside amount, the earliest possible date, and concrete ways to close the gap: wants to cut, a temporary SIP reduction, moving the date, a smaller target, or extra income. **Can I afford it?** checks a purchase instantly before you commit.
+
+Expenses and Loans also show a **this month** tick, so you can mark a bill or EMI as paid right where you see it.
+
 ## Safety
 
 - **Upload review**: before browser data goes into the Google Sheet you see exactly what will be added or updated, and you can untick types. Nothing in the sheet is ever deleted by an upload.

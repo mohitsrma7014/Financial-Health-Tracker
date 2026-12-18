@@ -4,6 +4,7 @@ import { useData } from '../context/DataContext.jsx'
 import { monthlyEquivalent, monthIdx, nextChange, nextCredit, recurringInMonth, loanInfo, validateLoan, amortization, monthsToGoal, isActive, parseDate, num } from '../lib/finance.js'
 import { inr, inrShort, fmtDate, fmtMonths, pct } from '../lib/format.js'
 import { Stat, Progress, Badge, Card } from '../components/UI.jsx'
+import { ThisMonthTick } from '../components/Dues.jsx'
 import {
   Wallet, CalendarClock, BarChart3, Gift, ArrowDownLeft, ArrowUpRight, ShoppingBag, Heart, CalendarRange,
   Landmark, CreditCard, Hourglass, PiggyBank, ShieldCheck, Repeat, MapPin, Sparkles, CircleDollarSign,
@@ -99,7 +100,7 @@ export function ExpensesPage() {
         icon: ArrowUpRight, tone: 'out', title: r.name,
         subtitle: [r.category, r.frequency !== 'Monthly' ? r.frequency : null, r.dueDay ? `due ${r.dueDay}` : null].filter(Boolean).join(' · '),
         amount: inr(monthlyEquivalent(r, NOW)), note: 'per month',
-        chips: [<Badge tone={r.needWant === 'Want' ? 'red' : 'brand'}>{r.needWant || 'Need'}</Badge>, statusBadge(r)],
+        chips: [<ThisMonthTick sheet="Expenses" item={r} />, <Badge tone={r.needWant === 'Want' ? 'red' : 'brand'}>{r.needWant || 'Need'}</Badge>, statusBadge(r)],
         details: [['Next change', changeText(r)], ['Paid via', r.paymentMode || '—']],
       })}
       title="Regular expenses"
@@ -116,6 +117,7 @@ export function ExpensesPage() {
       }
       extraColumns={[
         { label: 'Per month now', render: (r) => <b>{inr(monthlyEquivalent(r, NOW))}</b> },
+        { label: 'This month', render: (r) => <ThisMonthTick sheet="Expenses" item={r} /> },
         { label: 'Next change', render: changeText },
         { label: 'Status', render: statusBadge },
       ]}
@@ -192,7 +194,7 @@ export function LoansPage() {
           icon: Landmark, tone: 'emi', title: r.name,
           subtitle: [r.lender, r.debitAccount && `from ${r.debitAccount}`].filter(Boolean).join(' · '),
           amount: inr(i.emi), note: i.closed ? 'closed' : `${i.paid}/${i.tenure} paid`,
-          chips: i.closed ? [<Badge tone="green">Closed</Badge>] : [<Badge tone="blue">Next {fmtDate(i.nextDate)}</Badge>, <Badge>Closes {fmtDate(i.endDate)}</Badge>],
+          chips: i.closed ? [<Badge tone="green">Closed</Badge>] : [<ThisMonthTick sheet="Loans" item={r} />, <Badge>Closes {fmtDate(i.endDate)}</Badge>],
           details: [['Remaining', fmtMonths(i.remaining)], ['Still to pay', inr(i.remainingAmount)]],
         }
       }}
@@ -232,6 +234,7 @@ export function LoansPage() {
         { label: 'From account', render: (r) => r.debitAccount || <span className="muted">—</span> },
         { label: 'Paid / total', render: (r) => { const i = loanInfo(r); return i.invalid ? '—' : `${i.paid}/${i.tenure}` } },
         { label: 'Remaining', render: (r) => { const i = loanInfo(r); return i.closed ? <Badge tone="green">Closed</Badge> : fmtMonths(i.remaining) } },
+        { label: 'This month', render: (r) => <ThisMonthTick sheet="Loans" item={r} /> },
         { label: 'Next EMI', render: (r) => fmtDate(loanInfo(r).nextDate) },
         { label: 'Closes on', render: (r) => fmtDate(loanInfo(r).endDate) },
         { label: 'Still to pay', render: (r) => inr(loanInfo(r).remainingAmount) },

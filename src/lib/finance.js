@@ -611,6 +611,124 @@ export function buildProjection(data, months = 12, today = new Date()) {
   return rows
 }
 
+/* ---------- Goals: can I reach this amount by this date? ----------
+ * Free cash from the forecast is shared between active goals (higher priority / earlier date first).
+ * "Spare savings" = liquid savings above an emergency reserve (3 months of expenses + EMIs).
+ * Emergency goals may also use the reserve itself.
+ */
+export const GOAL_TYPES = ['Purchase', 'Occasion / event', 'Travel', 'Emergency / urgent', 'Education', 'Home / vehicle', 'Other']
+const PRIO = { High: 0, Medium: 1, Low: 2 }
+const isEmergency = (g) => /emergency/i.test(g.goalType || '')
+
+export function planGoals(data, today = new Date(), { extra, reserveMonths = 3 } = {}) {
+  const H = 60
+  const t = monthIdx(today)
+  const proj = buildProjection(data, H, today)
+  const s = snapshot(data, today)
+  const outflow = s.monthlyExpenses + s.monthlyEMI
+  const reserve = outflow * reserveMonths
+  let spare = Math.max(0, s.liquidSavings - reserve)
+  let reserveLeft = Math.min(reserve, s.liquidSavings)
+  const free = proj.map((r) => Math.max(0, r.net))
+  const takenBy = proj.map(() => []) // which goals use each month's free cash
+  const avgFree = free.slice(0, 12).reduce((a, b) => a + b, 0) / 12
+
+  let goals = (data.Goals || []).filter((g) => (g.status || 'Active') === 'Active')
+  if (extra) goals = [...goals, extra]
+  goals = [...goals].sort((a, b) =>
+    (isEmergency(b) - isEmergency(a)) || (PRIO[a.priority] ?? 1) - (PRIO[b.priority] ?? 1) || String(a.targetDate).localeCompare(String(b.targetDate)))
+
+  const wants = data.Expenses.filter((e) => e.needWant === 'Want')
+    .map((e) => ({ name: e.name, v: monthlyEquivalent(e, t) })).filter((w) => w.v > 0).sort((a, b) => b.v - a.v)
+
+  const results = {}
+  goals.forEach((g) => {
+    const target = num(g.targetAmount)
+    const saved = num(g.savedSoFar)
+    const need = Math.max(0, target - saved)
+    const d = parseDate(g.targetDate) || addMonths(today, 12)
+    const m = Math.min(H, Math.max(1, monthIdx(d) - t + 1))
+    const mode = g.fundFrom || 'Free cash + spare savings'
+    const useFree = mode !== 'Savings only'
+    const useSpare = mode !== 'Free cash only'
+    const emergency = isEmergency(g)
+
+    let rem = need
+    let fromFree = 0
+    let fromSpare = 0
+    let fromReserve = 0
+    if (useFree) for (let i = 0; i < m && rem > 0.5; i++) {
+      const x = Math.min(free[i], rem)
+      free[i] -= x; rem -= x; fromFree += x
+      if (x > 0) takenBy[i].push({ name: g.name, amt: x })
+    }
+    if (useSpare && rem > 0.5) { const x = Math.min(spare, rem); spare -= x; rem -= x; fromSpare = x }
+    if (emergency && rem > 0.5) { const x = Math.min(reserveLeft, rem); reserveLeft -= x; rem -= x; fromReserve = x }
+    const shortfall = Math.max(0, rem)
+    const ok = shortfall <= 0.5
+
+    // earliest month it would be fully funded from future free cash (simulation only)
+    let earliest = null
+    if (!ok) {
+      let r = shortfall
+      for (let i = m; i < H; i++) { r -= free[i]; if (r <= 0.5) { earliest = idxToDate(t + i); break } }
+    }
+
+    const perMonth = need / m
+    const status = need <= 0 ? 'Funded' : ok ? (fromReserve ? 'Uses emergency fund' : fromSpare ? 'Uses savings' : 'On track') : 'Short'
+    const tips = []
+    if (need <= 0) tips.push('Fully funded with what you have already set aside 🎉')
+    else if (ok) {
+      if (fromFree) tips.push(m > 1 ? `Set aside about ${inr(Math.ceil(fromFree / m))}/month from free cash for ${m} months.` : `Use ${inr(fromFree)} from this month's free cash.`)
+      if (fromSpare) tips.push(`Use ${inr(fromSpare)} from spare savings (you still keep a ${reserveMonths}-month emergency reserve of ${inr(reserve)}).`)
+      if (fromReserve) tips.push(`This uses ${inr(fromReserve)} of your emergency fund — refill it afterwards at ${inr(Math.ceil(fromReserve / 6))}/month over 6 months.`)
+      if (!isEmergency(g) && m > 1 && avgFree) tips.push(`After this goal you'd still have about ${inr(Math.max(0, avgFree - fromFree / m))}/month of free cash on average.`)
+    } else {
+      const gapPm = shortfall / m
+      tips.push(m > 1 ? `You're short by ${inr(shortfall)} by ${fmtDate(d)} — that's ${inr(Math.ceil(gapPm))} more per month.` : `You're short by ${inr(shortfall)} this month.`)
+      // cut wants
+      let acc = 0
+      const cut = []
+      for (const w of wants) { if (acc >= gapPm) break; cut.push(w); acc += w.v }
+      if (cut.length) tips.push(`Cut or pause ${cut.map((w) => `${w.name} (${inr(w.v)})`).join(', ')} — saves ${inr(acc)}/month${acc >= gapPm ? ', enough to close the gap' : ''}.`)
+      if (s.monthlyContrib) tips.push(`Temporarily reduce SIP/RD contributions by ${inr(Math.min(s.monthlyContrib, Math.ceil(gapPm)))}${m > 1 ? `/month until ${fmtDate(d)}` : ' this month'}${s.monthlyContrib >= gapPm ? ' — this alone closes the gap' : ''}.`)
+      const others = {}
+      for (let i = 0; i < m; i++) takenBy[i].forEach((x) => { if (x.name !== g.name) others[x.name] = (others[x.name] || 0) + x.amt })
+      const otherList = Object.entries(others).sort((a, b) => b[1] - a[1])
+      if (otherList.length)
+        tips.push(`Free cash until then is already planned for ${otherList.map(([n, v]) => `${n} (${inr(v)})`).join(', ')} — move their dates or lower their priority to free it up.`)
+      if (!emergency && s.liquidSavings >= shortfall + fromSpare) {
+        const left = s.liquidSavings - shortfall - fromSpare
+        tips.push(`You could pay from savings today, but it leaves ${inr(left)} — only ${outflow ? (left / outflow).toFixed(1) : '∞'} months of emergency cover (keep at least ${reserveMonths}).`)
+      }
+      if (!useSpare && spare >= shortfall) tips.push(`Allow this goal to use spare savings — ${inr(spare)} is available above your emergency reserve.`)
+      if (earliest) tips.push(`Or move the date to ${earliest.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })} — it's fully funded by then at your current pace.`)
+      else tips.push('At your current pace it is not reachable within 5 years — consider a smaller target or extra income.')
+      if (target - shortfall >= 1000) tips.push(`Or aim lower: about ${inr(target - shortfall)} is affordable by ${fmtDate(d)}.`)
+      else tips.push(`Higher-priority goals use up the free cash until then — raise this goal's priority or move its date.`)
+      tips.push(`Or add ${inr(Math.ceil(gapPm))}${m > 1 ? '/month' : ''} of extra income (freelance, overtime, selling unused items).`)
+      if (!emergency && s.liquidSavings > reserve * 0.5 && spare < shortfall)
+        tips.push(`Avoid dipping into your emergency fund (${inr(Math.min(s.liquidSavings, reserve))}) for a planned goal.`)
+    }
+    results[g.id] = {
+      goal: g, target, saved, need, months: m, date: d, perMonth, fromFree, fromSpare, fromReserve, shortfall, ok, status, earliest, tips,
+      progress: target ? Math.min(1, saved / target) : 0,
+      fundedPct: need ? Math.min(1, (need - shortfall) / need) : 1,
+    }
+  })
+
+  const list = Object.values(results)
+  return {
+    results,
+    list,
+    reserve,
+    spareLeft: spare,
+    totalNeed: list.filter((r) => r.goal.id !== extra?.id).reduce((a, r) => a + r.need, 0),
+    monthlySetAside: list.filter((r) => r.goal.id !== extra?.id).reduce((a, r) => a + (r.months ? r.fromFree / r.months : 0), 0),
+    avgFree,
+  }
+}
+
 /* ---------- Financial health insights ---------- */
 
 export function insights(data, today = new Date()) {
