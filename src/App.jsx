@@ -157,6 +157,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand"><span className="logo">₹</span>FinPulse</div>
         <button className="btn new-btn" onClick={() => setAdding({ sheet: current?.sheet })}><Plus size={16} /> New entry</button>
+        <nav className="sidebar-nav">
         {NAV.map((g) => (
           <div key={g.group} className="nav-group">
             <div className="nav-label">{g.group}</div>
@@ -170,6 +171,7 @@ export default function App() {
             ))}
           </div>
         ))}
+        </nav>
         <div className="sidebar-foot">{status}{themeBtn}</div>
       </aside>
 
