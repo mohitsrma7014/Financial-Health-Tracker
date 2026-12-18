@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import EntityPage from '../components/EntityPage.jsx'
 import { useData } from '../context/DataContext.jsx'
 import { monthlyEquivalent, monthIdx, nextChange, nextCredit, recurringInMonth, loanInfo, validateLoan, amortization, monthsToGoal, isActive, parseDate, num } from '../lib/finance.js'
@@ -299,6 +299,8 @@ export function SavingsPage() {
 /* ---------- One-time ---------- */
 export function OneTimePage() {
   const { data } = useData()
+  const [eventFilter, setEventFilter] = useState('')
+  const evName = (id) => data.Events.find((e) => e.id === id)?.name
   const thisMonth = data.OneTime.filter((o) => { const d = parseDate(o.date); return d && monthIdx(d) === NOW })
   const planned = data.OneTime.filter((o) => { const d = parseDate(o.date); return d && monthIdx(d) >= NOW && o.kind !== 'Income' && o.status === 'Planned' })
   const sum = (a, k) => a.filter((o) => (k ? o.kind === k : true)).reduce((x, o) => x + num(o.amount), 0)
@@ -307,21 +309,38 @@ export function OneTimePage() {
       sheet="OneTime"
       card={(r) => ({
         icon: r.kind === 'Income' ? ArrowDownLeft : Sparkles, tone: r.kind === 'Income' ? 'in' : 'out', title: r.name,
-        subtitle: [r.category, fmtDate(r.date)].filter(Boolean).join(' · '),
+        subtitle: [evName(r.eventId), r.category, fmtDate(r.date)].filter(Boolean).join(' · '),
         amount: `${r.kind === 'Income' ? '+' : '−'}${inr(r.amount)}`, amountTone: r.kind === 'Income' ? 'pos' : '',
-        chips: [<Badge tone={r.status === 'Planned' ? 'blue' : ''}>{r.status || 'Done'}</Badge>],
+        chips: [<Badge tone={r.status === 'Planned' ? 'blue' : ''}>{r.status || 'Done'}</Badge>, r.kind !== 'Income' && <Badge>{r.paidVia || 'UPI'}</Badge>,
+          r.fundSource === 'Borrowed from someone' && <Badge tone={r.repaid === 'Yes' ? 'green' : 'amber'}>{r.repaid === 'Yes' ? 'Returned' : 'Borrowed'} · {r.borrowedFrom || 'someone'}</Badge>].filter(Boolean),
       })}
       title="Irregular / one-time"
       subtitle="Unplanned spends, planned big purchases, bonuses, gifts — included in forecasts by date"
       addLabel="Add entry"
       sortBy={(a, b) => String(b.date).localeCompare(String(a.date))}
+      filterFn={eventFilter ? (r) => (eventFilter === '__none' ? !r.eventId : r.eventId === eventFilter) : null}
+      extraColumns={[
+        { label: 'Event', render: (r) => (r.eventId ? <Badge tone="brand">{evName(r.eventId) || 'deleted event'}</Badge> : <span className="muted">—</span>) },
+        { label: 'Paid via', render: (r) => (r.kind === 'Income' ? '—' : r.paidVia || 'UPI') },
+        { label: 'Money', render: (r) => (r.fundSource === 'Borrowed from someone' ? <Badge tone={r.repaid === 'Yes' ? 'green' : 'amber'}>{r.repaid === 'Yes' ? 'Returned to' : 'Borrowed from'} {r.borrowedFrom || 'someone'}</Badge> : r.kind === 'Income' ? '—' : 'Own') },
+      ]}
       top={
+        <>
+        {data.Events.length > 0 && (
+          <div className="chips-row" style={{ margin: 0 }}>
+            <span className="small muted">Filter by event:</span>
+            <button className={`chip ${!eventFilter ? 'on' : ''}`} onClick={() => setEventFilter('')}>All</button>
+            {data.Events.map((e) => <button key={e.id} className={`chip ${eventFilter === e.id ? 'on' : ''}`} onClick={() => setEventFilter(eventFilter === e.id ? '' : e.id)}>{e.name}</button>)}
+            <button className={`chip ${eventFilter === '__none' ? 'on' : ''}`} onClick={() => setEventFilter(eventFilter === '__none' ? '' : '__none')}>No event</button>
+          </div>
+        )}
         <div className="stats">
           <Stat icon={ShoppingBag} tone="amber" label="This month spent" value={inr(sum(thisMonth, 'Expense'))} />
           <Stat icon={ArrowDownLeft} label="This month received" value={inr(sum(thisMonth, 'Income'))} tone="pos" />
           <Stat icon={CalendarClock} tone="blue" label="Planned upcoming spends" value={inr(sum(planned))} sub={`${planned.length} items`} />
           <Stat icon={CalendarRange} label="Last 12 months spent" value={inrShort(data.OneTime.filter((o) => { const d = parseDate(o.date); return d && o.kind !== 'Income' && NOW - monthIdx(d) < 12 && monthIdx(d) <= NOW }).reduce((a, o) => a + num(o.amount), 0))} />
         </div>
+        </>
       }
     />
   )

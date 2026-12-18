@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useData } from '../context/DataContext.jsx'
 import { grownAmount, segmentAt, valueHistory, monthIdx, parseDate, num } from '../lib/finance.js'
 import { inr, fmtDate } from '../lib/format.js'
+import { uid } from '../lib/api.js'
 
 // Which field a change applies to, per sheet
 const FIELD = { Incomes: 'amount', Expenses: 'amount', Savings: 'monthlyContribution' }
@@ -41,8 +42,10 @@ export function RevisionForm({ sheet, item, onDone }) {
   const hasRule = field === 'amount'
   const isVariable = sheet === 'Incomes' && (item.category === 'Variable pay / Incentive' || item.category === 'Bonus' || item.expectedPercent)
 
-  const submit = async (e) => {
+  const [busy, setBusy] = useState(false)
+  const submit = (e) => {
     e.preventDefault()
+    if (busy) return
     if (!d) return setErr('Pick the date the change applies from.')
     if (newValue == null && expectedPercent === '') return setErr('Enter the new amount or the % change.')
     const st = parseDate(item.startDate)
@@ -58,7 +61,8 @@ export function RevisionForm({ sheet, item, onDone }) {
       row.changeEvery = rule.changeType === 'None' ? '' : num(rule.changeEvery) || 12
     }
     if (expectedPercent !== '') row.expectedPercent = num(expectedPercent)
-    await save('Revisions', row)
+    setBusy(true)
+    save('Revisions', { ...row, id: uid() })
     onDone()
   }
 
@@ -140,7 +144,7 @@ export function RevisionForm({ sheet, item, onDone }) {
       {err && <p className="form-error">{err}</p>}
       <div className="form-actions">
         <button type="button" className="btn ghost" onClick={onDone}>Cancel</button>
-        <button type="submit" className="btn">Save change</button>
+        <button type="submit" className="btn" disabled={busy}>Save change</button>
       </div>
     </form>
   )

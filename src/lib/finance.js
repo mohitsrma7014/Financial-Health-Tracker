@@ -544,6 +544,19 @@ export function dues(data, { days = 20, includeBills = true, since, today = new 
       })
     })
   }
+  // money borrowed (e.g. for an event) with a give-back date
+  ;(data.OneTime || []).forEach((o) => {
+    if (!isBorrowed(o)) return
+    const dt = parseDate(o.repayBy)
+    if (!dt || dt > end || (dt < from && o.repaid === 'Yes')) return
+    const paidBack = o.repaid === 'Yes'
+    const daysLeft = Math.round((dt - t0) / 86400000)
+    out.push({
+      kind: 'payback', sheet: 'OneTime', id: o.id, row: o, name: `Give back to ${o.borrowedFrom || 'someone'}`,
+      sub: `Borrowed for ${o.name}`, amount: num(o.amount), date: dt, payId: `back-${o.id}`, paid: paidBack, paidOn: o.repaidOn,
+      daysLeft, status: paidBack ? 'paid' : daysLeft < 0 ? 'overdue' : daysLeft === 0 ? 'today' : 'upcoming',
+    })
+  })
   const rank = { overdue: 0, today: 1, upcoming: 2, paid: 3 }
   out.sort((a, b) => rank[a.status] - rank[b.status] || a.date - b.date)
   const open = out.filter((d) => !d.paid)
@@ -609,6 +622,47 @@ export function buildProjection(data, months = 12, today = new Date()) {
     })
   }
   return rows
+}
+
+/* ---------- Events: festivals, functions, occasions ---------- */
+export const isBorrowed = (o) => o.fundSource === 'Borrowed from someone'
+
+export function eventSummary(data, ev, today = new Date()) {
+  const items = (data.OneTime || []).filter((o) => o.eventId === ev.id && o.kind !== 'Income')
+  const spent = items.reduce((a, o) => a + num(o.amount), 0)
+  const hasBudget = num(ev.budget) > 0
+  const budget = hasBudget ? num(ev.budget) : spent
+  const group = (key, fallback) => {
+    const m = {}
+    items.forEach((o) => { const k = o[key] || fallback; m[k] = (m[k] || 0) + num(o.amount) })
+    return Object.entries(m).sort((a, b) => b[1] - a[1])
+  }
+  const borrowed = items.filter(isBorrowed)
+  const owe = {}
+  borrowed.forEach((o) => {
+    const k = (o.borrowedFrom || 'Someone').trim()
+    const p = (owe[k] = owe[k] || { person: k, total: 0, open: 0, items: [] })
+    p.total += num(o.amount)
+    if (o.repaid !== 'Yes') p.open += num(o.amount)
+    p.items.push(o)
+  })
+  const start = parseDate(ev.startDate)
+  const end = parseDate(ev.endDate) || start
+  const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  const phase = !start ? 'Upcoming' : t0 < start ? 'Upcoming' : end && t0 > end ? 'Done' : 'Ongoing'
+  return {
+    items, spent, budget, hasBudget,
+    left: budget - spent,
+    over: hasBudget && spent > budget,
+    pct: budget ? spent / budget : 0,
+    byCategory: group('category', 'Other'),
+    byMode: group('paidVia', 'UPI'),
+    own: items.filter((o) => !isBorrowed(o)).reduce((a, o) => a + num(o.amount), 0),
+    borrowedTotal: borrowed.reduce((a, o) => a + num(o.amount), 0),
+    toGiveBack: Object.values(owe).reduce((a, p) => a + p.open, 0),
+    owe: Object.values(owe).sort((a, b) => b.open - a.open),
+    phase,
+  }
 }
 
 /* ---------- Goals: can I reach this amount by this date? ----------

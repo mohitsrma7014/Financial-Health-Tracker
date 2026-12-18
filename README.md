@@ -32,7 +32,13 @@ Add a purchase, an occasion, a trip or an emergency with an amount, a date and a
 
 Expenses and Loans also show a **this month** tick, so you can mark a bill or EMI as paid right where you see it.
 
+## Events
+
+Create an event (festival, wedding or function, birthday, puja, party, trip) with an optional budget, then add its expenses. For each expense, record **how it was paid** (UPI, cash, card or bank transfer) and **whose money** it was (your own, or borrowed and from whom, with an optional give-back date). Each event shows spent vs budget (or just the total if there's no budget), breakdowns by category, payment mode and own vs borrowed money, filter chips, and a **To give back** list per person with a tick to mark it returned. Give-back dates also show up in Dues. The Irregular page can be filtered by event.
+
 ## Safety
+
+- **No duplicate saves**: each new entry gets its ID when the form opens, and the Save button locks while saving, so double-clicking never creates a copy.
 
 - **Upload review**: before browser data goes into the Google Sheet you see exactly what will be added or updated, and you can untick types. Nothing in the sheet is ever deleted by an upload.
 - **Browser copy put aside**: after an upload, this browser's old copy is archived, so it can't merge in again.

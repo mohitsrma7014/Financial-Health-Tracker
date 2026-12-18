@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   LayoutDashboard, TrendingUp, HeartPulse, ArrowDownLeft, ArrowUpRight, Landmark, PiggyBank, Sparkles,
-  Settings as SettingsIcon, Plus, Menu, Moon, Sun, Cloud, HardDrive, X, Bell, Target,
+  Settings as SettingsIcon, Plus, Menu, Moon, Sun, Cloud, HardDrive, X, Bell, Target, PartyPopper,
 } from 'lucide-react'
 import { useData } from './context/DataContext.jsx'
 import { useTheme } from './lib/theme.jsx'
@@ -15,6 +15,7 @@ import Insights from './pages/Insights.jsx'
 import Projection from './pages/Projection.jsx'
 import Settings from './pages/Settings.jsx'
 import GoalsPage from './pages/Goals.jsx'
+import EventsPage from './pages/Events.jsx'
 import { IncomesPage, ExpensesPage, LoansPage, SavingsPage, OneTimePage, LoanPreview } from './pages/DataPages.jsx'
 
 export const NAV = [
@@ -31,6 +32,7 @@ export const NAV = [
     { id: 'Loans', label: 'Loans & EMIs', icon: Landmark, sheet: 'Loans' },
     { id: 'Savings', label: 'Savings', icon: PiggyBank, sheet: 'Savings' },
     { id: 'OneTime', label: 'Irregular', icon: Sparkles, sheet: 'OneTime' },
+    { id: 'Events', label: 'Events', icon: PartyPopper, sheet: 'Events' },
   ] },
   { group: 'App', items: [{ id: 'Settings', label: 'Settings', icon: SettingsIcon }] },
 ]
@@ -42,6 +44,7 @@ export const ADD_TYPES = [
   { sheet: 'Loans', label: 'Loan / EMI', desc: 'Running or new loan', icon: Landmark, tone: 'emi' },
   { sheet: 'Savings', label: 'Saving / investment', desc: 'FD, SIP, PF, gold…', icon: PiggyBank, tone: 'save' },
   { sheet: 'OneTime', label: 'One-time entry', desc: 'Unplanned spend, bonus, gift', icon: Sparkles, tone: '' },
+  { sheet: 'Events', label: 'Event', desc: 'Festival, function, occasion', icon: PartyPopper, tone: 'out' },
   { sheet: 'Goals', label: 'Goal / plan', desc: 'Purchase, occasion, trip, emergency', icon: Target, tone: 'save' },
 ]
 
@@ -125,6 +128,7 @@ export default function App() {
     Dashboard: <Dashboard go={go} onAdd={(sheet) => setAdding({ sheet })} />,
     Dues: <DuesPage go={go} />,
     Goals: <GoalsPage />,
+    Events: <EventsPage />,
     Incomes: <IncomesPage />,
     Expenses: <ExpensesPage />,
     Loans: <LoansPage />,

@@ -485,3 +485,14 @@ ul.plain { padding-left: 16px; margin: 6px 0 0; line-height: 1.7; }
 @media (max-width: 820px) { .afford-form { grid-template-columns: 1fr 1fr; } }
 .month-tick { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .item-chips .month-tick { margin-right: 4px; }
+
+/* ============ Events ============ */
+.event-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.event-card { cursor: pointer; display: flex; flex-direction: column; gap: 4px; transition: border-color .15s, transform .15s; }
+.event-card:hover { border-color: var(--brand); transform: translateY(-1px); }
+.event-actions { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 8px; gap: 4px; }
+.chips-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
+.chip { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 99px; padding: 4px 11px; font-size: 12px; font-weight: 500; color: var(--text-2); }
+.chip:hover { border-color: var(--brand); }
+.chip.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.chip-sep { width: 1px; height: 18px; background: var(--line-strong); margin: 0 4px; }

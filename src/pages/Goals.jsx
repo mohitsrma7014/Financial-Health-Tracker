@@ -5,6 +5,7 @@ import { useData } from '../context/DataContext.jsx'
 import { planGoals, GOAL_TYPES } from '../lib/finance.js'
 import { inr, inrShort, fmtDate } from '../lib/format.js'
 import { Card, Stat, Progress, Badge } from '../components/UI.jsx'
+import { uid } from '../lib/api.js'
 
 const TYPE_ICON = { Purchase: ShoppingBag, 'Occasion / event': PartyPopper, Travel: Plane, 'Emergency / urgent': Siren, Education: GraduationCap, 'Home / vehicle': Home, Other: Sparkles }
 const TONE = { 'On track': 'green', Funded: 'green', 'Uses savings': 'blue', 'Uses emergency fund': 'amber', Short: 'red' }
@@ -71,7 +72,7 @@ function AffordCheck({ onSave }) {
                 ? r.fromReserve ? `Possible, but it uses ${inr(r.fromReserve)} of your emergency fund` : `Yes — you can afford ${inr(amt)} by ${fmtDate(r.date)}`
                 : `Not by ${fmtDate(r.date)} — short by ${inr(r.shortfall)}`}
             </b>
-            <button className="btn small-btn" onClick={() => onSave({ ...f, name: f.name || 'New goal', targetAmount: amt })}>Save as goal</button>
+            <button className="btn small-btn" onClick={() => { onSave({ ...f, id: uid(), name: f.name || 'New goal', targetAmount: amt }); setF({ ...f, name: '', targetAmount: '' }) }}>Save as goal</button>
           </div>
           <p className="small" style={{ margin: '6px 0 0' }}>Checked after your existing goals, keeping a 3-month emergency reserve{f.goalType === 'Emergency / urgent' ? ' (emergencies may use it)' : ''}.</p>
           <ul className="tip-list" style={{ marginTop: 10 }}>{r.tips.slice(0, 5).map((t, i) => <li key={i}><Lightbulb size={15} />{t}</li>)}</ul>

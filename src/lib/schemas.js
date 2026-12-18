@@ -123,15 +123,37 @@ export const schemas = {
     { key: 'status', label: 'Status', type: 'select', options: ['Active', 'Achieved', 'Cancelled'], default: 'Active' },
     { key: 'notes', label: 'Notes', type: 'textarea' },
   ],
+  Events: [
+    { key: 'name', label: 'Event name', type: 'text', required: true, table: true, placeholder: 'Diwali 2026 / Cousin\'s wedding / Birthday party' },
+    { key: 'eventType', label: 'Type', type: 'select', options: ['Festival', 'Wedding / function', 'Birthday', 'Puja / ceremony', 'Party', 'Trip', 'Other'], default: 'Festival', table: true },
+    { key: 'startDate', label: 'Start date', type: 'date', required: true, table: 'date' },
+    { key: 'endDate', label: 'End date', type: 'date', help: 'Leave empty for a one-day event' },
+    { key: 'budget', label: 'Budget (₹, optional)', type: 'number', table: 'money', help: 'No budget? Your total spend is used instead' },
+    { key: 'notes', label: 'Notes', type: 'textarea' },
+  ],
   OneTime: [
     { key: 'name', label: 'Description', type: 'text', required: true, table: true, placeholder: 'New phone / Diwali gifts / Bonus' },
     { key: 'kind', label: 'Expense or income', type: 'select', options: ['Expense', 'Income'], default: 'Expense', table: true },
-    { key: 'category', label: 'Category', type: 'select', options: [...EXPENSE_CATEGORIES, 'Bonus', 'Gift received', 'Refund'], default: 'Other', table: true },
+    { key: 'category', label: 'Category', type: 'select', options: [...EXPENSE_CATEGORIES, 'Decoration', 'Clothes', 'Sweets & food', 'Bonus', 'Gift received', 'Refund'], default: 'Other', table: true },
     { key: 'amount', label: 'Amount (₹)', type: 'number', required: true, table: 'money' },
     { key: 'date', label: 'Date', type: 'date', required: true, table: 'date' },
+    {
+      key: 'eventId', label: 'Event (optional)', type: 'select', emptyLabel: '— Not part of an event —',
+      options: (data) => (data?.Events || []).map((e) => ({ value: e.id, label: e.name })),
+      showIf: (r) => r.kind !== 'Income',
+    },
+    { key: 'paidVia', label: 'Paid via', type: 'select', options: ['UPI', 'Cash', 'Card', 'Bank transfer', 'Other'], default: 'UPI', showIf: (r) => r.kind !== 'Income' },
+    {
+      key: 'fundSource', label: 'Whose money?', type: 'select', options: ['Own money', 'Borrowed from someone'], default: 'Own money',
+      showIf: (r) => r.kind !== 'Income', help: 'Borrowed? You will see whom to give back',
+    },
+    { key: 'borrowedFrom', label: 'Borrowed from', type: 'text', placeholder: 'Rahul / Papa / Credit card', showIf: (r) => r.fundSource === 'Borrowed from someone' },
+    { key: 'repayBy', label: 'Give back by (optional)', type: 'date', help: 'Shows in Dues as a reminder', showIf: (r) => r.fundSource === 'Borrowed from someone' },
+    { key: 'repaid', label: 'Given back?', type: 'select', options: ['No', 'Yes'], default: 'No', showIf: (r) => r.fundSource === 'Borrowed from someone' },
     { key: 'status', label: 'Status', type: 'select', options: ['Done', 'Planned'], default: 'Done', table: true },
     { key: 'notes', label: 'Notes', type: 'textarea' },
   ],
+
 }
 
 export function defaults(sheet) {

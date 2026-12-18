@@ -1,5 +1,5 @@
-import { useMemo } from 'react'
-import { Check, Landmark, Receipt, Sparkles, BellRing, AlertTriangle, CalendarClock, CheckCircle2 } from 'lucide-react'
+import { useMemo, useRef } from 'react'
+import { Check, Landmark, Receipt, Sparkles, HandCoins, BellRing, AlertTriangle, CalendarClock, CheckCircle2 } from 'lucide-react'
 import { useData } from '../context/DataContext.jsx'
 import { usePrefs } from '../lib/prefs.jsx'
 import { dues, monthItems, monthIdx, paymentId } from '../lib/finance.js'
@@ -22,25 +22,39 @@ const todayIso = () => {
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 function whenText(d) {
-  if (d.paid) return `Paid${d.paidOn ? ' on ' + fmtDate(d.paidOn) : ''}`
+  if (d.paid) return `${d.kind === 'payback' ? 'Given back' : 'Paid'}${d.paidOn ? ' on ' + fmtDate(d.paidOn) : ''}`
   if (d.daysLeft < 0) return `${-d.daysLeft} day${d.daysLeft === -1 ? '' : 's'} overdue`
   if (d.daysLeft === 0) return 'Due today'
   if (d.daysLeft === 1) return 'Due tomorrow'
   return `in ${d.daysLeft} days`
 }
 
-const ICON = { Loans: Landmark, Expenses: Receipt, OneTime: Sparkles }
+const ICON = { Loans: Landmark, Expenses: Receipt, OneTime: Sparkles, payback: HandCoins }
 
 /** One due with a green "paid" checkbox */
+// ignore a second click on the same tick for a moment (prevents double toggles)
+function useOnce() {
+  const t = useRef(0)
+  return () => {
+    const now = Date.now()
+    if (now - t.current < 800) return false
+    t.current = now
+    return true
+  }
+}
+
 export function DueRow({ d }) {
   const { save, remove } = useData()
+  const once = useOnce()
   const toggle = () => {
+    if (!once()) return
+    if (d.kind === 'payback') return save('OneTime', { ...d.row, repaid: d.paid ? 'No' : 'Yes', repaidOn: d.paid ? '' : todayIso() })
     if (d.paid) return remove('Payments', d.payId)
     save('Payments', {
       id: d.payId, sheet: d.sheet, itemId: d.id, name: d.name, dueDate: iso(d.date), amount: Math.round(d.amount), paidOn: todayIso(),
     })
   }
-  const Icon = ICON[d.sheet] || Receipt
+  const Icon = ICON[d.kind === 'payback' ? 'payback' : d.sheet] || Receipt
   return (
     <div className={`due-row ${d.status}`}>
       <button className={`pay-check ${d.paid ? 'on' : ''}`} onClick={toggle} aria-label={d.paid ? 'Mark as not paid' : 'Mark as paid'} title={d.paid ? 'Paid — click to undo' : 'Mark as paid'}>
@@ -62,6 +76,7 @@ export function DueRow({ d }) {
 /** This month's occurrence of a bill / EMI with a paid tick (for the Expenses & Loans pages) */
 export function ThisMonthTick({ sheet, item }) {
   const { data, save, remove } = useData()
+  const once = useOnce()
   const { prefs } = usePrefs()
   const now = new Date()
   const occ = monthItems(data, monthIdx(now)).find((i) => i.id === item.id && i.sheet === sheet)
@@ -75,6 +90,7 @@ export function ThisMonthTick({ sheet, item }) {
   const untracked = since && occ.date < since // before reminders started: don't call it overdue
   const toggle = (e) => {
     e.stopPropagation()
+    if (!once()) return
     if (paid) return remove('Payments', id)
     save('Payments', { id, sheet, itemId: item.id, name: item.name, dueDate: iso(occ.date), amount: Math.round(occ.amount), paidOn: todayIso() })
   }

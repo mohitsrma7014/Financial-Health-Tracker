@@ -43,7 +43,14 @@ export const sampleData = {
     { id: 's-g2', name: "Sister's wedding gift", goalType: 'Occasion / event', targetAmount: 50000, targetDate: iso(Y, M + 2, 10), savedSoFar: 0, priority: 'High', fundFrom: 'Free cash + spare savings', status: 'Active' },
     { id: 's-g3', name: 'Goa trip', goalType: 'Travel', targetAmount: 120000, targetDate: iso(Y, M + 3, 1), savedSoFar: 0, priority: 'Low', fundFrom: 'Free cash only', status: 'Active' },
   ],
+  Events: [
+    { id: 's-ev1', name: 'Diwali', eventType: 'Festival', startDate: iso(Y, M - 1, 18), endDate: iso(Y, M - 1, 22), budget: 25000 },
+  ],
   OneTime: [
+    { id: 's-o3', name: 'Lights & rangoli', kind: 'Expense', category: 'Decoration', amount: 3200, date: iso(Y, M - 1, 16), status: 'Done', eventId: 's-ev1', paidVia: 'UPI', fundSource: 'Own money' },
+    { id: 's-o4', name: 'Sweets for relatives', kind: 'Expense', category: 'Sweets & food', amount: 6500, date: iso(Y, M - 1, 19), status: 'Done', eventId: 's-ev1', paidVia: 'Cash', fundSource: 'Own money' },
+    { id: 's-o5', name: 'New clothes', kind: 'Expense', category: 'Clothes', amount: 9000, date: iso(Y, M - 1, 17), status: 'Done', eventId: 's-ev1', paidVia: 'Card', fundSource: 'Borrowed from someone', borrowedFrom: 'Rahul', repayBy: iso(Y, M, 28), repaid: 'No' },
+    { id: 's-o6', name: 'Gifts', kind: 'Expense', category: 'Gifts & Donations', amount: 8500, date: iso(Y, M - 1, 20), status: 'Done', eventId: 's-ev1', paidVia: 'UPI', fundSource: 'Borrowed from someone', borrowedFrom: 'Papa', repaid: 'Yes', repaidOn: iso(Y, M, 2) },
     { id: 's-o1', name: 'Trip with friends', kind: 'Expense', category: 'Travel', amount: 15000, date: iso(Y, M + 1, 20), status: 'Planned' },
     { id: 's-o2', name: 'Laptop repair', kind: 'Expense', category: 'Shopping', amount: 4500, date: iso(Y, M, 4), status: 'Done' },
   ],

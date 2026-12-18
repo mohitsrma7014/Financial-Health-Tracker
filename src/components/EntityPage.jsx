@@ -6,15 +6,17 @@ import { Card, Modal, Empty, SearchBox } from './UI.jsx'
 import { Plus, Pencil, Trash2, TrendingUp as ChangeIcon, CircleStop, ChevronDown, Inbox } from 'lucide-react'
 import { RevisionForm, History } from './Revisions.jsx'
 import { REVISABLE, validateLoan } from '../lib/finance.js'
+import { uid } from '../lib/api.js'
 
-function Field({ f, value, onChange }) {
+function Field({ f, value, onChange, data }) {
   const common = { id: f.key, value: value ?? '', onChange: (e) => onChange(f.key, e.target.value), placeholder: f.placeholder }
   let input
   if (f.type === 'select') {
     input = (
       <select {...common}>
-        {!f.required && !f.default && <option value="">—</option>}
-        {f.options.map((o) => <option key={o}>{o}</option>)}
+        {!f.required && !f.default && <option value="">{f.emptyLabel || '—'}</option>}
+        {(typeof f.options === 'function' ? f.options(data) : f.options).map((o) =>
+          typeof o === 'string' ? <option key={o}>{o}</option> : <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     )
   } else if (f.type === 'textarea') input = <textarea rows={2} {...common} />
@@ -38,9 +40,9 @@ function StopForm({ sheet, item, onDone }) {
     <Modal title={`Stop · ${item.name}`} onClose={onDone}>
       <form
         className="form"
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault()
-          await save(sheet, { ...item, ongoing: 'Ends on a date', endDate: date })
+          save(sheet, { ...item, ongoing: 'Ends on a date', endDate: date })
           onDone()
         }}
       >
@@ -61,10 +63,12 @@ function StopForm({ sheet, item, onDone }) {
 }
 
 export function EntityForm({ sheet, initial, onDone, onRecord, preview }) {
-  const { save } = useData()
+  const { save, data } = useData()
   const schema = schemas[sheet]
+  const [submitting, setSubmitting] = useState(false)
   const [row, setRow] = useState(() => {
-    const r = initial ? { ...initial } : defaults(sheet)
+    // new rows get their id now, so even a double submit saves the same record (never a duplicate)
+    const r = initial?.id ? { ...initial } : { ...defaults(sheet), ...(initial || {}), id: uid() }
     if (schema.some((f) => f.key === 'ongoing') && !r.ongoing) r.ongoing = r.endDate ? 'Ends on a date' : 'Ongoing – no end date'
     return r
   })
@@ -76,8 +80,9 @@ export function EntityForm({ sheet, initial, onDone, onRecord, preview }) {
     (f) => !((f.key === 'changeValue' || f.key === 'changeEvery') && (!row.changeType || row.changeType === 'None')) && (!f.showIf || f.showIf(row))
   )
 
-  const submit = async (e) => {
+  const submit = (e) => {
     e.preventDefault()
+    if (submitting) return
     const missing = schema.filter((f) => f.required && (row[f.key] === undefined || row[f.key] === ''))
     if (missing.length) return setErr(`Please fill: ${missing.map((m) => m.label).join(', ')}`)
     if (sheet === 'Loans') {
@@ -90,7 +95,10 @@ export function EntityForm({ sheet, initial, onDone, onRecord, preview }) {
       clean[f.key] = f.type === 'number' && v !== '' && v !== undefined ? Number(v) : v ?? ''
     })
     if (clean.ongoing && clean.ongoing.startsWith('Ongoing')) clean.endDate = ''
-    await save(sheet, { ...row, ...clean })
+    if (sheet === 'OneTime' && clean.fundSource !== 'Borrowed from someone') Object.assign(clean, { borrowedFrom: '', repayBy: '', repaid: '' })
+    setSubmitting(true)
+    // shown instantly (optimistic); the sheet save continues in the background
+    save(sheet, { ...row, ...clean })
     onDone()
   }
 
@@ -103,13 +111,13 @@ export function EntityForm({ sheet, initial, onDone, onRecord, preview }) {
         </div>
       )}
       <div className="form-grid">
-        {visible.map((f) => <Field key={f.key} f={f} value={row[f.key]} onChange={set} />)}
+        {visible.map((f) => <Field key={f.key} f={f} value={row[f.key]} onChange={set} data={data} />)}
       </div>
       {preview && preview(row)}
       {err && <p className="form-error">{err}</p>}
       <div className="form-actions">
         <button type="button" className="btn ghost" onClick={onDone}>Cancel</button>
-        <button type="submit" className="btn">Save</button>
+        <button type="submit" className="btn" disabled={submitting}>{submitting ? 'Saving…' : 'Save'}</button>
       </div>
     </form>
   )
@@ -121,7 +129,7 @@ export function EntityForm({ sheet, initial, onDone, onRecord, preview }) {
  * top: element rendered above the table (summary cards)
  * detail: (row) => element shown when a row is expanded
  */
-export default function EntityPage({ sheet, title, subtitle, addLabel, extraColumns = [], top, detail, sortBy, preview, card }) {
+export default function EntityPage({ sheet, title, subtitle, addLabel, extraColumns = [], top, detail, sortBy, preview, card, filterFn }) {
   const { data, remove } = useData()
   const [editing, setEditing] = useState(null)
   const [q, setQ] = useState('')
@@ -135,9 +143,10 @@ export default function EntityPage({ sheet, title, subtitle, addLabel, extraColu
 
   const rows = useMemo(() => {
     let r = data[sheet]
+    if (filterFn) r = r.filter(filterFn)
     if (q) r = r.filter((x) => JSON.stringify(x).toLowerCase().includes(q.toLowerCase()))
     return sortBy ? [...r].sort(sortBy) : r
-  }, [data, sheet, q, sortBy])
+  }, [data, sheet, q, sortBy, filterFn])
 
   const show = (f, v) => {
     if (f.table === 'money') return v === '' || v == null ? '—' : inr(v)
