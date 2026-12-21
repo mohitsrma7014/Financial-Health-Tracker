@@ -4,7 +4,8 @@ import {
   CalendarDays, Target, PieChart as PieIcon, Users, Filter, Receipt, Sparkles, Gift, Cake, Plane, Flame,
 } from 'lucide-react'
 import { useData } from '../context/DataContext.jsx'
-import { eventSummary, isBorrowed, num } from '../lib/finance.js'
+import { eventSummary, isBorrowed, num, receivables } from '../lib/finance.js'
+import { ToCollectList } from './Lent.jsx'
 import { inr, inrShort, fmtDate } from '../lib/format.js'
 import { PALETTE } from '../lib/theme.jsx'
 import { Card, Stat, Progress, Badge, Modal, Empty } from '../components/UI.jsx'
@@ -122,6 +123,8 @@ function EventDetail({ ev, onBack, onEdit }) {
           ))}
         </Card>
       )}
+
+      <ToCollectList groups={receivables(data).groups.filter((g) => g.eventId === ev.id)} />
 
       <div className="grid-3">
         <Card title="By category" icon={PieIcon}><Breakdown rows={s.byCategory} total={s.spent} /></Card>

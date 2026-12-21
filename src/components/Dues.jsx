@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react'
-import { Check, Landmark, Receipt, Sparkles, HandCoins, BellRing, AlertTriangle, CalendarClock, CheckCircle2 } from 'lucide-react'
+import { Check, Landmark, Receipt, Sparkles, HandCoins, ArrowDownLeft, BellRing, AlertTriangle, CalendarClock, CheckCircle2 } from 'lucide-react'
 import { useData } from '../context/DataContext.jsx'
 import { usePrefs } from '../lib/prefs.jsx'
 import { dues, monthItems, monthIdx, paymentId } from '../lib/finance.js'
@@ -22,14 +22,14 @@ const todayIso = () => {
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 function whenText(d) {
-  if (d.paid) return `${d.kind === 'payback' ? 'Given back' : 'Paid'}${d.paidOn ? ' on ' + fmtDate(d.paidOn) : ''}`
+  if (d.paid) return `${d.kind === 'payback' ? 'Given back' : d.kind === 'collect' ? 'Received' : 'Paid'}${d.paidOn ? ' on ' + fmtDate(d.paidOn) : ''}`
   if (d.daysLeft < 0) return `${-d.daysLeft} day${d.daysLeft === -1 ? '' : 's'} overdue`
   if (d.daysLeft === 0) return 'Due today'
   if (d.daysLeft === 1) return 'Due tomorrow'
   return `in ${d.daysLeft} days`
 }
 
-const ICON = { Loans: Landmark, Expenses: Receipt, OneTime: Sparkles, payback: HandCoins }
+const ICON = { Loans: Landmark, Expenses: Receipt, OneTime: Sparkles, payback: HandCoins, collect: ArrowDownLeft }
 
 /** One due with a green "paid" checkbox */
 // ignore a second click on the same tick for a moment (prevents double toggles)
@@ -49,12 +49,13 @@ export function DueRow({ d }) {
   const toggle = () => {
     if (!once()) return
     if (d.kind === 'payback') return save('OneTime', { ...d.row, repaid: d.paid ? 'No' : 'Yes', repaidOn: d.paid ? '' : todayIso() })
+    if (d.kind === 'collect') return save('Receivables', { ...d.row, received: d.paid ? 'No' : 'Yes', receivedOn: d.paid ? '' : todayIso() })
     if (d.paid) return remove('Payments', d.payId)
     save('Payments', {
       id: d.payId, sheet: d.sheet, itemId: d.id, name: d.name, dueDate: iso(d.date), amount: Math.round(d.amount), paidOn: todayIso(),
     })
   }
-  const Icon = ICON[d.kind === 'payback' ? 'payback' : d.sheet] || Receipt
+  const Icon = ICON[d.kind === 'payback' || d.kind === 'collect' ? d.kind : d.sheet] || Receipt
   return (
     <div className={`due-row ${d.status}`}>
       <button className={`pay-check ${d.paid ? 'on' : ''}`} onClick={toggle} aria-label={d.paid ? 'Mark as not paid' : 'Mark as paid'} title={d.paid ? 'Paid — click to undo' : 'Mark as paid'}>
@@ -66,7 +67,7 @@ export function DueRow({ d }) {
         <div className="item-sub row" style={{ gap: 5 }}><Icon size={12} />{d.sub}</div>
       </div>
       <div className="item-right">
-        <div className="item-amount num">{inr(d.amount)}</div>
+        <div className={`item-amount num ${d.kind === 'collect' ? 'pos' : ''}`}>{d.kind === 'collect' ? '+' : ''}{inr(d.amount)}</div>
         <div className={`due-when ${d.status}`}>{whenText(d)}</div>
       </div>
     </div>
@@ -154,7 +155,7 @@ export default function DuesPage({ go }) {
 
       <div className="stats">
         <Stat icon={AlertTriangle} tone={r.overdue.length ? 'neg' : 'pos'} label="Overdue" value={r.overdue.length} sub={r.overdue.length ? inr(r.overdue.reduce((a, d) => a + d.amount, 0)) : 'nothing pending'} />
-        <Stat icon={CalendarClock} tone="amber" label={`Due in ${prefs.dueDays} days`} value={inr(r.openTotal)} sub={`${r.open.length} payments`} />
+        <Stat icon={CalendarClock} tone="amber" label={`To pay in ${prefs.dueDays} days`} value={inr(r.openTotal)} sub={`${r.open.filter((d) => d.kind !== 'collect').length} payments${r.collectTotal ? ` · +${inrShort(r.collectTotal)} to collect` : ''}`} />
         <Stat icon={BellRing} tone="blue" label="Due within 3 days" value={r.soon.length} sub={r.soon.length ? r.soon.map((d) => d.name).slice(0, 2).join(', ') : 'none'} />
         <Stat icon={CheckCircle2} tone="pos" label="Marked paid" value={paid.length} sub={inrShort(paid.reduce((a, d) => a + d.amount, 0)) + ' in this window'} />
       </div>

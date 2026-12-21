@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   LayoutDashboard, TrendingUp, HeartPulse, ArrowDownLeft, ArrowUpRight, Landmark, PiggyBank, Sparkles,
-  Settings as SettingsIcon, Plus, Menu, Moon, Sun, Cloud, HardDrive, X, Bell, Target, PartyPopper,
+  Settings as SettingsIcon, Plus, Menu, Moon, Sun, Cloud, HardDrive, X, Bell, Target, PartyPopper, HandCoins,
 } from 'lucide-react'
 import { useData } from './context/DataContext.jsx'
 import { useTheme } from './lib/theme.jsx'
@@ -16,6 +16,7 @@ import Projection from './pages/Projection.jsx'
 import Settings from './pages/Settings.jsx'
 import GoalsPage from './pages/Goals.jsx'
 import EventsPage from './pages/Events.jsx'
+import LentPage, { SplitForm } from './pages/Lent.jsx'
 import { IncomesPage, ExpensesPage, LoansPage, SavingsPage, OneTimePage, LoanPreview } from './pages/DataPages.jsx'
 
 export const NAV = [
@@ -33,6 +34,7 @@ export const NAV = [
     { id: 'Savings', label: 'Savings', icon: PiggyBank, sheet: 'Savings' },
     { id: 'OneTime', label: 'Irregular', icon: Sparkles, sheet: 'OneTime' },
     { id: 'Events', label: 'Events', icon: PartyPopper, sheet: 'Events' },
+    { id: 'Lent', label: 'Lent & splits', icon: HandCoins, sheet: 'Receivables' },
   ] },
   { group: 'App', items: [{ id: 'Settings', label: 'Settings', icon: SettingsIcon }] },
 ]
@@ -44,6 +46,7 @@ export const ADD_TYPES = [
   { sheet: 'Loans', label: 'Loan / EMI', desc: 'Running or new loan', icon: Landmark, tone: 'emi' },
   { sheet: 'Savings', label: 'Saving / investment', desc: 'FD, SIP, PF, gold…', icon: PiggyBank, tone: 'save' },
   { sheet: 'OneTime', label: 'One-time entry', desc: 'Unplanned spend, bonus, gift', icon: Sparkles, tone: '' },
+  { sheet: 'Receivables', label: 'Lent / split a bill', desc: 'Money others owe you back', icon: HandCoins, tone: 'in' },
   { sheet: 'Events', label: 'Event', desc: 'Festival, function, occasion', icon: PartyPopper, tone: 'out' },
   { sheet: 'Goals', label: 'Goal / plan', desc: 'Purchase, occasion, trip, emergency', icon: Target, tone: 'save' },
 ]
@@ -63,7 +66,9 @@ function QuickAdd({ initialSheet, onClose, go }) {
           ))}
         </div>
       ) : (
-        <EntityForm
+        sheet === 'Receivables' ? (
+          <SplitForm onDone={() => { onClose(); go('Lent') }} />
+        ) : <EntityForm
           sheet={sheet}
           preview={sheet === 'Loans' ? LoanPreview : undefined}
           onDone={() => {
@@ -88,7 +93,7 @@ function useDueNotifications(r, prefs) {
         if (sent[d.payId] === today) return
         const when = d.daysLeft < 0 ? `${-d.daysLeft} day(s) overdue` : d.daysLeft === 0 ? 'due today' : d.daysLeft === 1 ? 'due tomorrow' : `due in ${d.daysLeft} days`
         try {
-          new Notification(`${d.name} — ${inr(d.amount)}`, { body: `${d.kind === 'emi' ? 'EMI' : 'Bill'} ${when}. Open FinPulse and tick it when paid.`, tag: d.payId })
+          new Notification(`${d.name} — ${inr(d.amount)}`, { body: `${d.kind === 'emi' ? 'EMI' : d.kind === 'collect' ? 'Money to collect' : d.kind === 'payback' ? 'Give back' : 'Bill'} ${when}. Open FinPulse and tick it when paid.`, tag: d.payId })
           sent[d.payId] = today
         } catch { /* some mobile browsers only allow notifications via service worker */ }
       })
@@ -129,6 +134,7 @@ export default function App() {
     Dues: <DuesPage go={go} />,
     Goals: <GoalsPage />,
     Events: <EventsPage />,
+    Lent: <LentPage />,
     Incomes: <IncomesPage />,
     Expenses: <ExpensesPage />,
     Loans: <LoansPage />,

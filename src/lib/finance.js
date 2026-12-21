@@ -419,6 +419,7 @@ export function snapshot(data, today = new Date()) {
   const totalSavings = data.Savings.reduce((a, s) => a + num(s.currentBalance), 0)
   const liquidSavings = data.Savings.filter((s) => s.liquid === 'Yes').reduce((a, s) => a + num(s.currentBalance), 0)
   const totalDebt = loans.reduce((a, l) => a + l.outstanding, 0)
+  const toCollect = (data.Receivables || []).filter((r) => r.received !== 'Yes').reduce((a, r) => a + num(r.amount), 0)
 
   const incomeBySource = {}
   data.Incomes.forEach((i) => {
@@ -428,7 +429,7 @@ export function snapshot(data, today = new Date()) {
 
   return {
     idx, loans, monthlyIncome, monthlyExpenses, needs, wants, monthlyEMI, monthlyContrib, surplus,
-    totalSavings, liquidSavings, totalDebt, netWorth: totalSavings - totalDebt, categories, incomeBySource,
+    totalSavings, liquidSavings, totalDebt, toCollect, netWorth: totalSavings + toCollect - totalDebt, categories, incomeBySource,
   }
 }
 
@@ -557,6 +558,18 @@ export function dues(data, { days = 20, includeBills = true, since, today = new 
       daysLeft, status: paidBack ? 'paid' : daysLeft < 0 ? 'overdue' : daysLeft === 0 ? 'today' : 'upcoming',
     })
   })
+  // money others owe you (lent / your share of a split) with a take-back date
+  ;(data.Receivables || []).forEach((r) => {
+    const dt = parseDate(r.dueBy)
+    if (!dt || dt > end || (dt < from && r.received === 'Yes')) return
+    const got = r.received === 'Yes'
+    const daysLeft = Math.round((dt - t0) / 86400000)
+    out.push({
+      kind: 'collect', sheet: 'Receivables', id: r.id, row: r, name: `Collect from ${r.person || 'someone'}`,
+      sub: r.kind === 'Lent' ? `Lent · ${r.title}` : `Share of ${r.title}`, amount: num(r.amount), date: dt, payId: `get-${r.id}`,
+      paid: got, paidOn: r.receivedOn, daysLeft, status: got ? 'paid' : daysLeft < 0 ? 'overdue' : daysLeft === 0 ? 'today' : 'upcoming',
+    })
+  })
   const rank = { overdue: 0, today: 1, upcoming: 2, paid: 3 }
   out.sort((a, b) => rank[a.status] - rank[b.status] || a.date - b.date)
   const open = out.filter((d) => !d.paid)
@@ -564,7 +577,8 @@ export function dues(data, { days = 20, includeBills = true, since, today = new 
     list: out,
     open,
     overdue: open.filter((d) => d.status === 'overdue'),
-    openTotal: open.reduce((a, d) => a + d.amount, 0),
+    openTotal: open.filter((d) => d.kind !== 'collect').reduce((a, d) => a + d.amount, 0),
+    collectTotal: open.filter((d) => d.kind === 'collect').reduce((a, d) => a + d.amount, 0),
     soon: open.filter((d) => d.daysLeft <= 3),
   }
 }
@@ -594,6 +608,13 @@ export function buildProjection(data, months = 12, today = new Date()) {
       if (o.kind === 'Income') oneIncome += num(o.amount)
       else oneExpense += num(o.amount)
       events.push(o)
+    })
+    // lent / split: others' shares leave on the date, come back when received (or by the take-back date)
+    ;(data.Receivables || []).forEach((r) => {
+      const out = parseDate(r.date)
+      if (out && monthIdx(out) === idx && idx >= t) { oneExpense += num(r.amount); events.push({ name: r.kind === 'Lent' ? `Lent to ${r.person}` : `Paid ${r.person}'s share (${r.title})`, kind: 'Expense' }) }
+      const back = r.received === 'Yes' ? parseDate(r.receivedOn) : parseDate(r.dueBy)
+      if (back && monthIdx(back) === idx && (r.received !== 'Yes' || idx >= t)) { oneIncome += num(r.amount); events.push({ name: `${r.person} returns ${inr(num(r.amount))}`, kind: 'Income' }) }
     })
     // loans ending / incomes ending this month
     loans.forEach((l) => { if (l.endIdx === idx) events.push({ name: `${l.name} last EMI`, kind: 'Info' }) })
@@ -662,6 +683,49 @@ export function eventSummary(data, ev, today = new Date()) {
     toGiveBack: Object.values(owe).reduce((a, p) => a + p.open, 0),
     owe: Object.values(owe).sort((a, b) => b.open - a.open),
     phase,
+  }
+}
+
+/* ---------- Lent money & split expenses (others owe me) ----------
+ * Receivables tab: one row per person who owes you, rows of one transaction share a groupId.
+ */
+export function receivables(data, today = new Date()) {
+  const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  const rows = data.Receivables || []
+  const groups = {}
+  rows.forEach((r) => {
+    const g = (groups[r.groupId] = groups[r.groupId] || {
+      groupId: r.groupId, title: r.title, kind: r.kind, date: r.date, total: num(r.total), myShare: num(r.myShare),
+      includeMe: r.includeMe, splitMode: r.splitMode, paidVia: r.paidVia, dueBy: r.dueBy, eventId: r.eventId, notes: r.notes,
+      myShareExpenseId: r.myShareExpenseId, rows: [], open: 0, collected: 0,
+    })
+    g.rows.push(r)
+    if (r.received === 'Yes') g.collected += num(r.amount)
+    else g.open += num(r.amount)
+  })
+  const people = {}
+  rows.forEach((r) => {
+    const k = (r.person || 'Someone').trim()
+    const key = k.toLowerCase()
+    const p = (people[key] = people[key] || { name: k, open: 0, total: 0, overdue: 0, rows: [], nextDue: null })
+    p.total += num(r.amount)
+    p.rows.push(r)
+    if (r.received !== 'Yes') {
+      p.open += num(r.amount)
+      const d = parseDate(r.dueBy)
+      if (d && d < t0) p.overdue += num(r.amount)
+      if (d && (!p.nextDue || d < p.nextDue)) p.nextDue = d
+    }
+  })
+  const g = Object.values(groups).map((x) => ({ ...x, rows: x.rows.sort((a, b) => String(a.id).localeCompare(String(b.id))), settled: x.open < 0.5 }))
+  g.sort((a, b) => (a.settled - b.settled) || String(b.date).localeCompare(String(a.date)))
+  const ppl = Object.values(people).sort((a, b) => b.open - a.open || a.name.localeCompare(b.name))
+  return {
+    groups: g,
+    people: ppl,
+    totalOpen: ppl.reduce((a, p) => a + p.open, 0),
+    overdue: ppl.reduce((a, p) => a + p.overdue, 0),
+    names: ppl.map((p) => p.name),
   }
 }
 

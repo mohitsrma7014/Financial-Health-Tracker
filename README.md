@@ -36,6 +36,14 @@ Expenses and Loans also show a **this month** tick, so you can mark a bill or EM
 
 Create an event (festival, wedding or function, birthday, puja, party, trip) with an optional budget, then add its expenses. For each expense, record **how it was paid** (UPI, cash, card or bank transfer) and **whose money** it was (your own, or borrowed and from whom, with an optional give-back date). Each event shows spent vs budget (or just the total if there's no budget), breakdowns by category, payment mode and own vs borrowed money, filter chips, and a **To give back** list per person with a tick to mark it returned. Give-back dates also show up in Dues. The Irregular page can be filtered by event.
 
+## Lent & splits
+
+Track money other people owe you:
+- **I lent money**: who, how much, and a **take-back date**.
+- **I paid for a group**: enter the total and the people. Split **equally** or with **custom amounts**, with you included in the split or not. Each person's share is worked out and tracked separately, and your own share can be added to your expenses automatically.
+
+Each person gets a **received ✓** tick. **Who owes you** totals everything per person (with overdue amounts) and has a one-tap **WhatsApp reminder** listing what they owe, plus **All received**. Take-back dates appear in **Dues** as "Collect from …". Money going out and coming back is included in the forecast, and money owed to you counts towards your net worth. Splits can be linked to an Event, where they show as "To collect for this event". Data lives in the `Receivables` tab, one row per person.
+
 ## Safety
 
 - **No duplicate saves**: each new entry gets its ID when the form opens, and the Save button locks while saving, so double-clicking never creates a copy.

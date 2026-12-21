@@ -17,7 +17,7 @@ const API_KEY = 'change-me';   // <-- CHANGE THIS, and use the same key in the a
 // Tabs the app may use. Any simple name (letters/digits) is accepted, so new app features
 // that add a tab work without editing this script again. Other tabs in your sheet are never touched
 // unless the app asks for them by name.
-const DEFAULT_SHEETS = ['Incomes', 'Expenses', 'Loans', 'Savings', 'OneTime', 'Goals', 'Events', 'Revisions', 'Payments', 'Deleted'];
+const DEFAULT_SHEETS = ['Incomes', 'Expenses', 'Loans', 'Savings', 'OneTime', 'Goals', 'Events', 'Receivables', 'Revisions', 'Payments', 'Deleted'];
 const NAME_RE = /^[A-Za-z][A-Za-z0-9]{0,30}$/;
 const SCRIPT_VERSION = 2;
 

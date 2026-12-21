@@ -121,7 +121,7 @@ export default function Dashboard({ go, onAdd }) {
         <Stat icon={Landmark} tone="neg" label="EMIs" value={inr(s.monthlyEMI)} sub={`${pct(s.monthlyIncome ? s.monthlyEMI / s.monthlyIncome : 0)} of income`} />
         <Stat icon={PiggyBank} tone="brand" label="Saving / investing" value={inr(s.monthlyContrib)} sub="every month" />
         <Stat icon={Wallet} tone={s.surplus >= 0 ? 'pos' : 'neg'} label="Free cash" value={inr(s.surplus)} sub="per month, unallocated" />
-        <Stat icon={Scale} tone="blue" label="Net worth" value={inrShort(s.netWorth)} sub={`${inrShort(s.totalSavings)} saved − ${inrShort(s.totalDebt)} owed`} />
+        <Stat icon={Scale} tone="blue" label="Net worth" value={inrShort(s.netWorth)} sub={`${inrShort(s.totalSavings)} saved${s.toCollect ? ` + ${inrShort(s.toCollect)} to collect` : ''} − ${inrShort(s.totalDebt)} owed`} />
       </div>
 
       <div className="grid-main">

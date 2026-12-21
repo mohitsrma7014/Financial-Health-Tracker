@@ -517,3 +517,25 @@ ul.plain { padding-left: 16px; margin: 6px 0 0; line-height: 1.7; }
   .nav-item { padding: 5px 10px; font-size: 13.5px; }
   .nav-label { padding-top: 4px; }
 }
+
+/* ============ Lent & splits ============ */
+.people-list { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: var(--surface-2); }
+.person-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.person-row .search:first-child { flex: 1; width: auto; min-width: 0; }
+.modal-body, .form { min-width: 0; }
+.people-list { min-width: 0; overflow: hidden; }
+.split-list { display: flex; flex-direction: column; gap: 12px; }
+.split-card { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--surface-2); }
+.split-card.settled { opacity: 0.7; }
+.share-rows { margin-top: 10px; border-top: 1px dashed var(--line); }
+.share-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.share-row:last-child { border-bottom: 0; }
+.share-row.is-paid .item-title, .share-row.is-paid b { color: var(--muted); text-decoration: line-through; }
+.due-row.selected { background: var(--brand-soft); border-radius: 12px; padding-left: 8px; padding-right: 8px; }
+.icon-btn.wa { color: #16a34a; font-weight: 600; text-decoration: none; }
+.icon-btn.wa:hover { background: var(--green-soft); color: var(--green-text); }
+@media (max-width: 820px) { .person-row .search, .person-row .readout { min-width: 0; } .person-row input[type=number], .person-row .readout { width: 105px !important; } }
+/* modals never wider than the screen */
+.modal-backdrop { grid-template-columns: minmax(0, 1fr); }
+.modal { justify-self: center; min-width: 0; }
+.modal .seg { max-width: 100%; flex-wrap: wrap; }

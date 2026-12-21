@@ -1,7 +1,7 @@
 // Data access: Google Sheets (via Apps Script web app) or browser localStorage (demo/offline).
-export const SHEETS = ['Incomes', 'Expenses', 'Loans', 'Savings', 'OneTime', 'Goals', 'Events', 'Revisions', 'Payments', 'Deleted']
+export const SHEETS = ['Incomes', 'Expenses', 'Loans', 'Savings', 'OneTime', 'Goals', 'Events', 'Receivables', 'Revisions', 'Payments', 'Deleted']
 // Tabs whose rows the user enters (shown in upload review)
-export const USER_SHEETS = ['Incomes', 'Expenses', 'Loans', 'Savings', 'OneTime', 'Goals', 'Events', 'Revisions', 'Payments']
+export const USER_SHEETS = ['Incomes', 'Expenses', 'Loans', 'Savings', 'OneTime', 'Goals', 'Events', 'Receivables', 'Revisions', 'Payments']
 const SNAP_KEY = 'finpulse_snapshots'
 const ARCHIVE_KEY = 'finpulse_browser_archive'
 const LOCAL_KEY = 'finpulse_data_v1'

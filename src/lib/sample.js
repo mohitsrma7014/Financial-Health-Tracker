@@ -38,6 +38,11 @@ export const sampleData = {
     { id: 's-r1', sheet: 'Expenses', itemId: 's-e1', effectiveDate: iso(Y, M - 2, 1), amount: 10000, changeType: 'Amount', changeValue: 500, changeEvery: 12, note: 'Landlord raised rent' },
     { id: 's-r2', sheet: 'Savings', itemId: 's-s2', effectiveDate: iso(Y, M + 2, 1), monthlyContribution: 7000, note: 'Step up SIP' },
   ],
+  Receivables: [
+    { id: 's-rc1-p0', groupId: 's-rc1', title: 'Dinner at Barbeque Nation', kind: 'Split', date: iso(Y, M, 14), total: 3600, myShare: 1200, includeMe: 'Yes', splitMode: 'Equal', person: 'Rahul', amount: 1200, dueBy: iso(Y, M, 20), received: 'No', paidVia: 'UPI' },
+    { id: 's-rc1-p1', groupId: 's-rc1', title: 'Dinner at Barbeque Nation', kind: 'Split', date: iso(Y, M, 14), total: 3600, myShare: 1200, includeMe: 'Yes', splitMode: 'Equal', person: 'Aman', amount: 1200, dueBy: iso(Y, M, 20), received: 'Yes', receivedOn: iso(Y, M, 16), paidVia: 'UPI' },
+    { id: 's-rc2-p0', groupId: 's-rc2', title: 'Emergency help', kind: 'Lent', date: iso(Y, M, 2), total: 5000, myShare: 0, includeMe: 'No', splitMode: 'Custom', person: 'Rahul', amount: 5000, dueBy: iso(Y, M + 1, 10), received: 'No', paidVia: 'Bank transfer' },
+  ],
   Goals: [
     { id: 's-g1', name: 'New laptop', goalType: 'Purchase', targetAmount: 80000, targetDate: iso(Y, M + 4, 15), savedSoFar: 10000, priority: 'Medium', fundFrom: 'Free cash only', status: 'Active' },
     { id: 's-g2', name: "Sister's wedding gift", goalType: 'Occasion / event', targetAmount: 50000, targetDate: iso(Y, M + 2, 10), savedSoFar: 0, priority: 'High', fundFrom: 'Free cash + spare savings', status: 'Active' },

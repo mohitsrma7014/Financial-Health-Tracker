@@ -9,7 +9,7 @@ import { sampleData } from '../lib/sample.js'
 import { fmtDate } from '../lib/format.js'
 import { Card, Badge, Modal } from '../components/UI.jsx'
 
-const LABEL = { Incomes: 'Incomes', Expenses: 'Expenses', Loans: 'Loans', Savings: 'Savings', OneTime: 'One-time', Goals: 'Goals', Events: 'Events', Revisions: 'Change history', Payments: 'Paid marks' }
+const LABEL = { Incomes: 'Incomes', Expenses: 'Expenses', Loans: 'Loans', Savings: 'Savings', OneTime: 'One-time', Goals: 'Goals', Events: 'Events', Receivables: 'Lent & splits', Revisions: 'Change history', Payments: 'Paid marks' }
 const when = (iso) => new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 // Ask the user to type a word before a destructive action
