@@ -24,6 +24,10 @@ create policy "own devices: update" on public.push_subscriptions for update to a
 create policy "own devices: delete" on public.push_subscriptions for delete to authenticated using (user_id = auth.uid());
 revoke all on public.push_subscriptions from anon;
 grant select, insert, update, delete on public.push_subscriptions to authenticated;
+-- the reminder function runs as service_role: it reads dues and updates / removes expired devices
+grant usage on schema public to service_role;
+grant select on public.records to service_role;
+grant select, update, delete on public.push_subscriptions to service_role;
 
 -- 2) Run the reminder function every morning at 9:00 AM India time (03:30 UTC)
 create extension if not exists pg_cron;
