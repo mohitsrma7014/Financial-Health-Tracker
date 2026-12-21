@@ -4,7 +4,7 @@ import { useData } from '../context/DataContext.jsx'
 // Preferences. In cloud mode the reminder settings are saved to the account (a "Settings" record),
 // so they follow you to every device. Notifications stay per device (each browser grants its own permission).
 const KEY = 'finpulse_prefs'
-const SYNCED = ['dueDays', 'dueBills', 'duesSince']
+const SYNCED = ['dueDays', 'dueBills', 'duesSince', 'pushDays']
 const PrefsCtx = createContext(null)
 const todayIso = () => {
   const d = new Date()
@@ -18,6 +18,7 @@ function load() {
     dueDays: 20,
     dueBills: true,
     notify: false,
+    pushDays: 3, // closed-app reminders: alert when a due is this many days away (or overdue)
     // dues before this date are never shown as overdue (avoids old EMIs flagging on first use)
     duesSince: todayIso(),
     ...p,

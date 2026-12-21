@@ -11,6 +11,7 @@ import { Card, Badge, Modal } from '../components/UI.jsx'
 import ImportWizard from '../components/ImportWizard.jsx'
 import { useAuth } from '../context/AuthGate.jsx'
 import { canPrompt, promptInstall, isInstalled, isIOS, onInstallChange } from '../lib/pwa.js'
+import { pushConfigured, pushSupported, currentSubscription, enablePush, disablePush, sendTestPush, myDevices } from '../lib/push.js'
 import { useEffect } from 'react'
 
 const LABEL = { Incomes: 'Incomes', Expenses: 'Expenses', Loans: 'Loans', Savings: 'Savings', OneTime: 'One-time', Goals: 'Goals', Events: 'Events', Receivables: 'Lent & splits', Revisions: 'Change history', Payments: 'Paid marks' }
@@ -78,6 +79,26 @@ export default function Settings() {
   const { raw: data, mode, reload, replaceAll } = useData()
   const { prefs, update, synced } = usePrefs()
   const [, rerender] = useState(0)
+  const [pushOn, setPushOn] = useState(false)
+  const [pushBusy, setPushBusy] = useState(false)
+  const [devices, setDevices] = useState([])
+  const loadPush = async () => {
+    if (!pushConfigured) return
+    setPushOn(!!(await currentSubscription().catch(() => null)))
+    setDevices(await myDevices())
+  }
+  useEffect(() => { loadPush() }, [])
+  const togglePush = async (on) => {
+    setPushBusy(true)
+    try {
+      if (on) { await enablePush(); setMsg('✅ Reminders are on for this device. Tap "Send test" to check.') }
+      else { await disablePush(); setMsg('Reminders turned off on this device.') }
+    } catch (e) { setMsg(`❌ ${e.message}`) } finally { setPushBusy(false); loadPush() }
+  }
+  const testPush = async () => {
+    setPushBusy(true)
+    try { const r = await sendTestPush(); setMsg(`✅ Test sent to ${r.sent} device(s) — it should pop up in a few seconds.`) } catch (e) { setMsg(`❌ ${e.message}`) } finally { setPushBusy(false); loadPush() }
+  }
   useEffect(() => onInstallChange(() => rerender((x) => x + 1)), [])
   const [cfg, setCfg] = useState(api.getConfig())
   const [msg, setMsg] = useState('')
@@ -231,9 +252,33 @@ export default function Settings() {
             <div><b>Include bills</b><span className="small muted">Expenses with a due day + planned one-time spends (EMIs are always included)</span></div>
             <Switch on={prefs.dueBills} onChange={(v) => update({ dueBills: v })} />
           </div>
+          {cloud && (
+            <div className="toggle-row">
+              <div>
+                <b>Reminders when FinPulse is closed</b>
+                <span className="small muted">
+                  {!pushConfigured ? 'Not set up yet — finish the Phase 3 steps (notification keys + function).'
+                    : !pushSupported() ? (isIOS() && !isInstalled() ? 'On iPhone/iPad: first install FinPulse (Share → Add to Home Screen), then open it from the home screen.' : 'This browser can’t receive push notifications.')
+                    : `A morning alert (9 AM) on this device when EMIs, bills or money to collect are due${devices.length ? ` · ${devices.length} device${devices.length > 1 ? 's' : ''} on: ${devices.map((d) => d.device).join(', ')}` : ''}`}
+                </span>
+              </div>
+              {pushConfigured && pushSupported() && <Switch on={pushOn} onChange={(v) => !pushBusy && togglePush(v)} />}
+            </div>
+          )}
+          {cloud && pushOn && (
+            <div className="toggle-row">
+              <div><b>Alert me when a due is</b><span className="small muted">this many days away (overdue ones are always included)</span></div>
+              <div className="row gap">
+                <select className="search" style={{ width: 120, paddingLeft: 10 }} value={prefs.pushDays ?? 3} onChange={(e) => update({ pushDays: Number(e.target.value) })}>
+                  {[0, 1, 2, 3, 5, 7].map((n) => <option key={n} value={n}>{n === 0 ? 'same day' : `${n} day${n > 1 ? 's' : ''}`}</option>)}
+                </select>
+                <button className="btn ghost small-btn" disabled={pushBusy} onClick={testPush}>Send test</button>
+              </div>
+            </div>
+          )}
           <div className="toggle-row">
             <div>
-              <b>Browser notifications</b>
+              <b>Pop-ups while FinPulse is open</b>
               <span className="small muted">Pop-up for dues within 3 days or overdue, while FinPulse is open in a tab{notifSupported && Notification.permission === 'denied' ? ' — currently blocked by the browser' : ''}</span>
             </div>
             <Switch on={prefs.notify && notifSupported && Notification.permission === 'granted'} onChange={enableNotify} />

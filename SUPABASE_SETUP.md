@@ -59,3 +59,26 @@ New projects get both automatically from `schema.sql`.
 - **Restore points** are stored per user in the browser; **Export backup** downloads a full copy any time.
 - **Delete all my data** (Settings → Account) removes every entry in the account.
 - Free Supabase projects can be paused after a period of inactivity. Check Supabase's current plan details before relying on it for other people.
+
+---
+
+## Phase 3: reminders even when FinPulse is closed
+
+Every morning at **9:00 AM (India time)** each device that turned reminders on gets one notification listing overdue and upcoming EMIs, bills and money to collect. Nothing is sent on days with nothing due.
+
+1. **Make the notification keys** (once, on your PC, inside the project folder):
+   ```
+   npm run vapid
+   ```
+   It prints five values. Keep this window open. The private key and CRON_SECRET are secret: don't commit them and don't share them.
+2. **Vercel** → Project → Settings → Environment Variables → add `VITE_VAPID_PUBLIC_KEY` = the public key → **Redeploy**.
+3. **Supabase → Edge Functions → Deploy a new function → Via Editor**
+   - Name: `send-reminders`
+   - Delete the sample code and paste the whole of `supabase/functions/send-reminders/index.ts`
+   - Deploy. Then open the function → **Details** and turn **OFF** "Verify JWT" (it checks the sign-in itself), then Save.
+4. **Edge Functions → Secrets** → add: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `CRON_SECRET` (values from step 1). The service key is provided automatically.
+5. **SQL Editor**: open `supabase/phase3.sql`, replace `PASTE_CRON_SECRET_HERE` with your CRON_SECRET, then Run. (This adds the devices table and the 9 AM daily schedule.)
+6. In the app: **Settings → Reminders → "Reminders when FinPulse is closed"** → allow notifications → **Send test**.
+
+iPhone / iPad: install FinPulse first (Share → Add to Home Screen, iOS 16.4+), open it from the home screen, then switch reminders on.
+To check the daily run: SQL Editor → `select * from cron.job_run_details order by start_time desc limit 5;`

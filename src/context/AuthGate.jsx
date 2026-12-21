@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { supabase, cloudEnabled, setCurrentUser } from '../lib/supabase.js'
 import Login from '../pages/Login.jsx'
+import { disablePush } from '../lib/push.js'
 
 const AuthCtx = createContext({ user: null, signOut: () => {} })
 export const useAuth = () => useContext(AuthCtx)
@@ -30,6 +31,8 @@ export default function AuthGate({ children }) {
   setCurrentUser(session.user)
 
   const signOut = async () => {
+    // a shared / old device should stop receiving this account's reminders
+    await disablePush().catch(() => {})
     await supabase.auth.signOut()
     setCurrentUser(null)
   }
