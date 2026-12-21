@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import {
-  Cloud, BookOpen, BellRing, ShieldCheck, Database, Upload, Download, RotateCcw, FileJson, FlaskConical, RefreshCw, Archive, Trash2, Unplug,
+  Cloud, BookOpen, BellRing, ShieldCheck, Database, Upload, Download, RotateCcw, FileJson, FlaskConical, RefreshCw, Archive, Trash2, Unplug, UserRound, LogOut, Import,
 } from 'lucide-react'
 import { useData } from '../context/DataContext.jsx'
 import { usePrefs } from '../lib/prefs.jsx'
@@ -8,6 +8,8 @@ import * as api from '../lib/api.js'
 import { sampleData } from '../lib/sample.js'
 import { fmtDate } from '../lib/format.js'
 import { Card, Badge, Modal } from '../components/UI.jsx'
+import ImportWizard from '../components/ImportWizard.jsx'
+import { useAuth } from '../context/AuthGate.jsx'
 
 const LABEL = { Incomes: 'Incomes', Expenses: 'Expenses', Loans: 'Loans', Savings: 'Savings', OneTime: 'One-time', Goals: 'Goals', Events: 'Events', Receivables: 'Lent & splits', Revisions: 'Change history', Payments: 'Paid marks' }
 const when = (iso) => new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -78,6 +80,9 @@ export default function Settings() {
   const [plan, setPlan] = useState(null)
   const [busy, setBusy] = useState(false)
   const [, force] = useState(0)
+  const [importing, setImporting] = useState(false)
+  const { user, signOut } = useAuth()
+  const cloud = mode === 'cloud'
   const fileRef = useRef()
   const localCount = api.countRows(api.browserData())
   const archive = api.browserArchive()
@@ -136,8 +141,8 @@ export default function Settings() {
   }
 
   const loadSample = async () => {
-    if (mode === 'sheets' && !typed('Load SAMPLE data into your real Google Sheet? This replaces everything there.')) return
-    if (mode !== 'sheets' && !confirm('Replace all current data in this browser with sample data? A restore point is saved first.')) return
+    if (mode !== 'local' && !typed(`Load SAMPLE data into your real ${cloud ? 'account' : 'Google Sheet'}? This replaces everything there.`)) return
+    if (mode === 'local' && !confirm('Replace all current data in this browser with sample data? A restore point is saved first.')) return
     await replaceAll(sampleData)
     setMsg('Sample data loaded. Undo it from Restore points below.')
   }
@@ -163,12 +168,31 @@ export default function Settings() {
       <div className="page-head">
         <div>
           <h1>Settings</h1>
-          <p className="muted">Storage: {mode === 'sheets' ? <Badge tone="green">Google Sheets</Badge> : <Badge tone="amber">This browser only</Badge>}</p>
+          <p className="muted">Storage: {cloud ? <Badge tone="green">Cloud account · {user?.email}</Badge> : mode === 'sheets' ? <Badge tone="green">Google Sheets</Badge> : <Badge tone="amber">This browser only</Badge>}</p>
         </div>
       </div>
       {msg && <div className="preview-box" style={{ margin: 0 }}>{msg}</div>}
 
       <div className="grid-2">
+        {cloud ? (
+        <Card title="Account" icon={UserRound}>
+          <div className="toggle-row">
+            <div><b>{user?.email}</b><span className="small muted">Signed in · your data is private to this account and syncs on every device</span></div>
+            <button className="btn ghost small-btn" onClick={() => confirm('Sign out on this device?') && signOut()}><LogOut size={14} />Sign out</button>
+          </div>
+          <div className="toggle-row">
+            <div><b>Import existing data</b><span className="small muted">From your Google Sheet, an Excel file, a backup or this browser — with a preview first</span></div>
+            <button className="btn small-btn" onClick={() => setImporting(true)}><Import size={14} />Import</button>
+          </div>
+          <div className="toggle-row">
+            <div><b>Delete all my data</b><span className="small muted">Permanently removes every entry in this account. Export a backup first.</span></div>
+            <button className="btn ghost small-btn danger-btn" onClick={async () => {
+              if (!typed('This permanently deletes ALL your FinPulse data from the cloud. It cannot be undone.', 'DELETE')) return
+              try { const n = await api.deleteMyData(); await reload(); setMsg(`Deleted ${n} entries from your account.`) } catch (e) { setMsg(`❌ ${e.message}`) }
+            }}><Trash2 size={14} />Delete</button>
+          </div>
+        </Card>
+        ) : (
         <Card title="Google Sheets connection" icon={Cloud}>
           <div className="form-grid one">
             <label className="field">
@@ -185,6 +209,7 @@ export default function Settings() {
             {mode === 'sheets' && <button className="btn ghost" onClick={disconnect}><Unplug size={15} />Disconnect</button>}
           </div>
         </Card>
+        )}
 
         <Card title="Reminders" icon={BellRing}>
           <div className="toggle-row">
@@ -218,10 +243,11 @@ export default function Settings() {
                 <span className="small muted">
                   {localCount
                     ? `${localCount} entries are saved only in this browser.`
-                    : archive ? `Uploaded/put aside on ${fmtDate(archive.at)} (${archive.count} entries) — it can't merge again.` : 'No separate browser copy.'}
+                    : archive ? `Imported/put aside on ${fmtDate(archive.at)} (${archive.count} entries) — it can't merge again.` : 'No separate browser copy.'}
                 </span>
               </div>
               {mode === 'sheets' && localCount > 0 && <button className="btn small-btn" disabled={busy} onClick={review}><Upload size={14} />Review upload</button>}
+              {cloud && localCount > 0 && <button className="btn small-btn" onClick={() => setImporting(true)}><Import size={14} />Import it</button>}
             </div>
             {mode === 'sheets' && localCount > 0 && (
               <div className="toggle-row">
@@ -246,7 +272,7 @@ export default function Settings() {
             {snaps.length ? snaps.map((sn, i) => (
               <div key={sn.at} className="snap-row">
                 <RotateCcw size={15} className="muted" />
-                <div className="grow"><b>{when(sn.at)}</b> <span className="muted small">· {sn.count} entries · {sn.mode === 'sheets' ? 'Google Sheet' : 'browser'}</span><div className="small muted">{sn.reason}</div></div>
+                <div className="grow"><b>{when(sn.at)}</b> <span className="muted small">· {sn.count} entries · {sn.mode === 'cloud' ? 'cloud' : sn.mode === 'sheets' ? 'Google Sheet' : 'browser'}</span><div className="small muted">{sn.reason}</div></div>
                 <button className="btn ghost small-btn" disabled={busy} onClick={() => restore(i)}>Restore</button>
               </div>
             )) : <p className="small muted">No restore points yet.</p>}
@@ -265,7 +291,7 @@ export default function Settings() {
         <p className="small muted" style={{ marginBottom: 0 }}>Replacing actions ask you to type a confirmation word, and every one can be undone from Restore points.</p>
       </Card>
 
-      <Card title="How to set up Google Sheets (5 min)" icon={BookOpen}>
+      {!cloud && <Card title="How to set up Google Sheets (5 min)" icon={BookOpen}>
         <ol className="steps">
           <li>Create a new Google Sheet (e.g. "My Finance").</li>
           <li>Open <b>Extensions → Apps Script</b>, delete the sample code and paste the contents of <code>apps-script/Code.gs</code>.</li>
@@ -274,8 +300,9 @@ export default function Settings() {
           <li>Copy the <b>Web app URL</b> (ends in <code>/exec</code>), paste it above with your key, and click Save & connect.</li>
           <li>When <code>Code.gs</code> is updated: paste the new version, then <b>Deploy → Manage deployments → ✎ Edit → Version: New version → Deploy</b>. The URL stays the same.</li>
         </ol>
-      </Card>
+      </Card>}
 
+      {importing && <ImportWizard onClose={() => setImporting(false)} />}
       {plan && <UploadReview plan={plan} onClose={() => setPlan(null)} onDone={(m) => { setPlan(null); setMsg(m); reload() }} />}
     </div>
   )

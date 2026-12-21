@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
 import {
   LayoutDashboard, TrendingUp, HeartPulse, ArrowDownLeft, ArrowUpRight, Landmark, PiggyBank, Sparkles,
-  Settings as SettingsIcon, Plus, Menu, Moon, Sun, Cloud, HardDrive, X, Bell, Target, PartyPopper, HandCoins,
+  Settings as SettingsIcon, Plus, Menu, Moon, Sun, Cloud, HardDrive, X, Bell, LogOut, Target, PartyPopper, HandCoins,
 } from 'lucide-react'
 import { useData } from './context/DataContext.jsx'
 import { useTheme } from './lib/theme.jsx'
 import { usePrefs } from './lib/prefs.jsx'
 import DuesPage, { useDues } from './components/Dues.jsx'
 import { inr } from './lib/format.js'
+import { useAuth } from './context/AuthGate.jsx'
+import ImportWizard from './components/ImportWizard.jsx'
+import { countRows } from './lib/api.js'
 import { Modal } from './components/UI.jsx'
 import { EntityForm } from './components/EntityPage.jsx'
 import Dashboard from './pages/Dashboard.jsx'
@@ -105,6 +108,18 @@ function useDueNotifications(r, prefs) {
   }, [r, prefs.notify])
 }
 
+function useFirstRunImport(mode, ready, data) {
+  // offer the import wizard once, the first time a signed-in account is empty
+  const [show, setShow] = useState(false)
+  const { user } = useAuth()
+  useEffect(() => {
+    if (mode !== 'cloud' || !ready || !user) return
+    const key = `finpulse_import_offered_${user.id}`
+    if (countRows(data) === 0 && !localStorage.getItem(key)) { localStorage.setItem(key, '1'); setShow(true) }
+  }, [mode, ready, user, data])
+  return [show, setShow]
+}
+
 export default function App() {
   const { ready, loading, error, setError, saving, mode, data } = useData()
   const { theme, toggle } = useTheme()
@@ -112,6 +127,8 @@ export default function App() {
   const [adding, setAdding] = useState(null) // null | {sheet?}
   const [menu, setMenu] = useState(false)
   const { prefs } = usePrefs()
+  const { user, signOut } = useAuth()
+  const [welcomeImport, setWelcomeImport] = useFirstRunImport(mode, ready, data)
   const duesR = useDues()
   useDueNotifications(duesR, prefs)
   const dueCount = duesR.open.length
@@ -146,9 +163,9 @@ export default function App() {
   }
 
   const status = (
-    <span className="sync" title={mode === 'sheets' ? 'Data stored in Google Sheets' : 'Data stored in this browser only'}>
-      {mode === 'sheets' ? <Cloud size={14} /> : <HardDrive size={14} />}
-      {saving ? 'Saving…' : loading && ready ? 'Syncing…' : mode === 'sheets' ? 'Google Sheets' : 'This browser'}
+    <span className="sync" title={mode === 'cloud' ? `Signed in as ${user?.email}` : mode === 'sheets' ? 'Data stored in Google Sheets' : 'Data stored in this browser only'}>
+      {mode === 'local' ? <HardDrive size={14} /> : <Cloud size={14} />}
+      <span className="sync-label">{saving ? 'Saving…' : loading && ready ? 'Syncing…' : mode === 'cloud' ? (user?.email || 'Cloud') : mode === 'sheets' ? 'Google Sheets' : 'This browser'}</span>
     </span>
   )
   const themeBtn = (
@@ -178,7 +195,7 @@ export default function App() {
           </div>
         ))}
         </nav>
-        <div className="sidebar-foot">{status}{themeBtn}</div>
+        <div className="sidebar-foot">{status}<span className="row">{themeBtn}{signOut && <button className="icon-btn" title="Sign out" aria-label="Sign out" onClick={() => confirm('Sign out on this device?') && signOut()}><LogOut size={16} /></button>}</span></div>
       </aside>
 
       {/* Mobile top bar */}
@@ -229,6 +246,7 @@ export default function App() {
         </Modal>
       )}
 
+      {welcomeImport && <ImportWizard welcome onClose={() => setWelcomeImport(false)} />}
       {adding && <QuickAdd initialSheet={adding.sheet} onClose={() => setAdding(null)} go={go} />}
     </div>
   )

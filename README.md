@@ -3,6 +3,15 @@
 React + Vite front end with Google Sheets as the database (through a free Google Apps Script web app).
 It works right away with browser storage, and you can switch to Google Sheets whenever you're ready.
 
+## Multi-user cloud mode (Supabase)
+
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` and the app becomes multi-user:
+- email-code / magic-link sign-in (plus optional Google)
+- one private account per person, protected by Row Level Security
+- an **import wizard** that brings data in from a Google Sheet, an Excel file, a backup or the browser
+
+Follow **[SUPABASE_SETUP.md](SUPABASE_SETUP.md)** for setup. The database schema is in [`supabase/schema.sql`](supabase/schema.sql). Without those variables, the app works as before (Google Sheets or browser storage).
+
 ## What it tracks
 
 | Section | What you record | What it calculates |

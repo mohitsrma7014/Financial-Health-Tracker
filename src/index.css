@@ -553,3 +553,19 @@ ul.plain { padding-left: 16px; margin: 6px 0 0; line-height: 1.7; }
   .share-row > .due-when { order: 10; flex-basis: 100%; padding-left: 32px; }
   .receipts { padding-left: 32px; }
 }
+
+/* ============ Login ============ */
+.login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 20px; background:
+  radial-gradient(60% 50% at 85% 0%, color-mix(in srgb, var(--brand) 18%, transparent), transparent),
+  radial-gradient(50% 40% at 0% 100%, color-mix(in srgb, var(--green) 14%, transparent), transparent), var(--bg); }
+.login-card { width: 100%; max-width: 420px; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 30px 28px; box-shadow: var(--shadow-lg); }
+.login-btn { width: 100%; justify-content: center; padding: 12px; }
+.login-or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; margin: 16px 0; }
+.login-or::before, .login-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.code-input { font-size: 22px !important; letter-spacing: 0.3em; text-align: center; font-variant-numeric: tabular-nums; }
+.spin { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.sync-label { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.danger-btn { color: var(--red-text) !important; border-color: color-mix(in srgb, var(--red) 40%, var(--line-strong)) !important; }
+@media (max-width: 820px) { .topbar .sync-label { max-width: 90px; } }
