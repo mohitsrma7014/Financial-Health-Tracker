@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Mail, KeyRound, ArrowLeft, ShieldCheck, Loader2 } from 'lucide-react'
+import { Mail, KeyRound, ArrowLeft, ShieldCheck, Loader2, MailOpen, ExternalLink, RotateCw, MousePointerClick } from 'lucide-react'
 import { supabase, googleLoginEnabled } from '../lib/supabase.js'
 
 function GoogleIcon() {
@@ -13,69 +13,95 @@ function GoogleIcon() {
   )
 }
 
+// "Open inbox" shortcut for common providers
+function inboxFor(email) {
+  const d = email.split('@')[1] || ''
+  if (/gmail\.com$|googlemail\.com$/.test(d)) return { name: 'Gmail', url: 'https://mail.google.com/mail/u/0/#search/from%3Asupabase+newer_than%3A1h' }
+  if (/outlook\.|hotmail\.|live\.|msn\./.test(d)) return { name: 'Outlook', url: 'https://outlook.live.com/mail/0/' }
+  if (/yahoo\./.test(d)) return { name: 'Yahoo Mail', url: 'https://mail.yahoo.com/' }
+  if (/icloud\.com$|me\.com$/.test(d)) return { name: 'iCloud Mail', url: 'https://www.icloud.com/mail' }
+  return null
+}
+
+const friendly = (m = '') =>
+  /rate limit|too many|security purposes/i.test(m)
+    ? 'Too many sign-in emails were sent recently. Please wait a minute and try again.'
+    : /invalid.*email|email.*invalid/i.test(m) ? 'That email address looks wrong.' : m
+
 export default function Login() {
   const [email, setEmail] = useState(() => localStorage.getItem('finpulse_last_email') || '')
-  const [step, setStep] = useState('email') // email | code
+  const [step, setStep] = useState('email') // email | sent
+  const [showCode, setShowCode] = useState(false)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
+  const [wait, setWait] = useState(0) // resend countdown (seconds)
 
   useEffect(() => {
-    // errors returned in the URL after a magic link / Google redirect
+    // errors returned in the URL after a sign-in link / Google redirect (e.g. link expired)
     const p = new URLSearchParams(location.hash.replace(/^#/, '') || location.search)
-    if (p.get('error_description')) setErr(p.get('error_description').replace(/\+/g, ' '))
+    const d = p.get('error_description')
+    if (d) {
+      setErr(/expired|invalid/i.test(d) ? 'That sign-in link has expired or was already used. Enter your email to get a new one.' : d.replace(/\+/g, ' '))
+      history.replaceState(null, '', location.pathname)
+    }
   }, [])
 
-  const sendCode = async (e) => {
+  useEffect(() => {
+    if (!wait) return
+    const t = setTimeout(() => setWait((w) => w - 1), 1000)
+    return () => clearTimeout(t)
+  }, [wait])
+
+  const send = async (e) => {
     e?.preventDefault()
-    if (busy) return
+    if (busy || wait) return
     const em = email.trim().toLowerCase()
     if (!/^\S+@\S+\.\S+$/.test(em)) return setErr('Enter a valid email address.')
-    setBusy(true); setErr(''); setMsg('')
+    setBusy(true); setErr('')
     const { error } = await supabase.auth.signInWithOtp({ email: em, options: { shouldCreateUser: true, emailRedirectTo: location.origin } })
     setBusy(false)
-    if (error) return setErr(error.message)
+    if (error) return setErr(friendly(error.message))
     localStorage.setItem('finpulse_last_email', em)
-    setStep('code')
-    setMsg(`We sent a sign-in email to ${em}. Open it and tap "Sign in" — on this or any device. If your email shows a code, you can type it below instead.`)
+    setStep('sent')
+    setWait(60)
   }
 
   const verify = async (e) => {
     e.preventDefault()
     if (busy) return
     const token = code.replace(/\s/g, '')
-    if (!/^\d{6,10}$/.test(token)) return setErr('Enter the code from the email (numbers only).')
+    if (!/^\d{6,10}$/.test(token)) return setErr('Enter the numeric code from the email.')
     setBusy(true); setErr('')
     const { error } = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token, type: 'email' })
     setBusy(false)
-    if (error) setErr(error.message.includes('expired') ? 'That code has expired or is wrong. Send a new one.' : error.message)
+    if (error) setErr(/expired|invalid/i.test(error.message) ? 'That code has expired or is wrong. Send a new email.' : friendly(error.message))
   }
 
   const google = async () => {
     setBusy(true); setErr('')
     const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } })
-    if (error) { setBusy(false); setErr(error.message) }
+    if (error) { setBusy(false); setErr(friendly(error.message)) }
   }
+
+  const inbox = inboxFor(email)
 
   return (
     <div className="login-wrap">
       <div className="login-card">
         <div className="brand" style={{ padding: 0, marginBottom: 18 }}><span className="logo">₹</span>FinPulse</div>
-        <h1 style={{ fontSize: 24 }}>{step === 'email' ? 'Sign in to your money' : 'Check your email'}</h1>
-        <p className="muted" style={{ margin: '6px 0 20px' }}>
-          {step === 'email' ? 'Track income, EMIs, savings, goals and splits — private to your account.' : msg}
-        </p>
 
         {step === 'email' ? (
           <>
+            <h1 style={{ fontSize: 24 }}>Sign in to your money</h1>
+            <p className="muted" style={{ margin: '6px 0 20px' }}>Track income, EMIs, savings, goals and splits — private to your account.</p>
             {googleLoginEnabled && (
               <>
                 <button className="btn ghost login-btn" onClick={google} disabled={busy}><GoogleIcon />Continue with Google</button>
                 <div className="login-or"><span>or</span></div>
               </>
             )}
-            <form onSubmit={sendCode} className="form">
+            <form onSubmit={send} className="form">
               <label className="field">
                 <span>Email</span>
                 <input type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
@@ -84,21 +110,44 @@ export default function Login() {
                 {busy ? <Loader2 size={16} className="spin" /> : <Mail size={16} />}Email me a sign-in link
               </button>
             </form>
+            <p className="small muted" style={{ margin: '12px 0 0' }}>New here? The same link creates your account.</p>
           </>
         ) : (
-          <form onSubmit={verify} className="form">
-            <label className="field">
-              <span>Sign-in code (optional)</span>
-              <input inputMode="numeric" autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" className="code-input" />
-            </label>
-            <button className="btn login-btn" disabled={busy} style={{ marginTop: 14 }}>
-              {busy ? <Loader2 size={16} className="spin" /> : <KeyRound size={16} />}Sign in with code
+          <>
+            <div className="sent-icon"><MailOpen size={28} /></div>
+            <h1 style={{ fontSize: 24 }}>Check your email</h1>
+            <p className="muted" style={{ margin: '6px 0 16px' }}>We sent a sign-in link to <b style={{ color: 'var(--text)' }}>{email.trim().toLowerCase()}</b>.</p>
+
+            <ol className="sent-steps">
+              <li><MailOpen size={15} /><span>Open the email from <b>Supabase Auth</b> (check Spam / Promotions too)</span></li>
+              <li><MousePointerClick size={15} /><span>Tap <b>“Sign in”</b> — FinPulse opens and signs you in automatically</span></li>
+            </ol>
+            <p className="small muted" style={{ margin: '0 0 16px' }}>Open the link on the device where you want to use FinPulse. Each link works once.</p>
+
+            {inbox && (
+              <a className="btn login-btn" href={inbox.url} target="_blank" rel="noreferrer"><ExternalLink size={16} />Open {inbox.name}</a>
+            )}
+            <button className="btn ghost login-btn" style={{ marginTop: 10 }} onClick={send} disabled={busy || wait > 0}>
+              {busy ? <Loader2 size={16} className="spin" /> : <RotateCw size={16} />}{wait ? `Send again in ${wait}s` : 'Send the link again'}
             </button>
-            <div className="row between" style={{ marginTop: 12 }}>
-              <button type="button" className="link" onClick={() => { setStep('email'); setCode(''); setErr('') }}><ArrowLeft size={14} />Change email</button>
-              <button type="button" className="link" onClick={sendCode} disabled={busy}>Send again</button>
+
+            <div className="row between wrap" style={{ marginTop: 14, gap: 8 }}>
+              <button type="button" className="link" onClick={() => { setStep('email'); setShowCode(false); setCode(''); setErr('') }}><ArrowLeft size={14} />Use a different email</button>
+              {!showCode && <button type="button" className="link" onClick={() => setShowCode(true)}><KeyRound size={14} />Have a code instead?</button>}
             </div>
-          </form>
+
+            {showCode && (
+              <form onSubmit={verify} className="form code-form">
+                <label className="field">
+                  <span>Code from the email</span>
+                  <input inputMode="numeric" autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" className="code-input" />
+                </label>
+                <button className="btn ghost login-btn" disabled={busy} style={{ marginTop: 10 }}>
+                  {busy ? <Loader2 size={16} className="spin" /> : <KeyRound size={16} />}Sign in with code
+                </button>
+              </form>
+            )}
+          </>
         )}
 
         {err && <p className="form-error" style={{ marginTop: 14 }}>{err}</p>}

@@ -569,3 +569,9 @@ ul.plain { padding-left: 16px; margin: 6px 0 0; line-height: 1.7; }
 .sync-label { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .danger-btn { color: var(--red-text) !important; border-color: color-mix(in srgb, var(--red) 40%, var(--line-strong)) !important; }
 @media (max-width: 820px) { .topbar .sync-label { max-width: 90px; } }
+.sent-icon { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); margin-bottom: 14px; }
+.sent-steps { list-style: none; padding: 12px 14px; margin: 0 0 10px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
+.sent-steps li { display: flex; gap: 10px; align-items: flex-start; }
+.sent-steps li svg { margin-top: 2px; color: var(--brand); }
+a.login-btn { text-decoration: none; }
+.code-form { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line); }
