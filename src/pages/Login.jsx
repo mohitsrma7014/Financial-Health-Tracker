@@ -32,7 +32,7 @@ export default function Login() {
   const [email, setEmail] = useState(() => localStorage.getItem('finpulse_last_email') || '')
   const [step, setStep] = useState('email') // email | sent
   // password (default once this browser has used one) | link
-  const [mode, setMode] = useState(() => localStorage.getItem('finpulse_login_mode') || 'password')
+  const [mode, setMode] = useState('password')
   const [password, setPassword] = useState('')
   const [showPw, setShowPw] = useState(false)
   const [showCode, setShowCode] = useState(false)
@@ -89,7 +89,7 @@ export default function Login() {
     localStorage.setItem('finpulse_login_mode', 'password')
   }
 
-  const switchMode = (m) => { setMode(m); setErr(''); localStorage.setItem('finpulse_login_mode', m) }
+  const switchMode = (m) => { setMode(m); setErr('') }
 
   const verify = async (e) => {
     e.preventDefault()
