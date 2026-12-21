@@ -1,4 +1,6 @@
 import { Fragment, useMemo, useState } from 'react'
+import { useSocial } from '../context/SocialContext.jsx'
+import { SHAREABLE } from '../lib/social.js'
 import { useData } from '../context/DataContext.jsx'
 import { schemas, defaults } from '../lib/schemas.js'
 import { inr, fmtDate } from '../lib/format.js'
@@ -64,7 +66,9 @@ function StopForm({ sheet, item, onDone }) {
 
 export function EntityForm({ sheet, initial, onDone, onRecord, preview }) {
   const { save, data } = useData()
+  const { households } = useSocial()
   const schema = schemas[sheet]
+  const canShare = households.length > 0 && SHAREABLE.includes(sheet)
   const [submitting, setSubmitting] = useState(false)
   const [row, setRow] = useState(() => {
     // new rows get their id now, so even a double submit saves the same record (never a duplicate)
@@ -112,6 +116,16 @@ export function EntityForm({ sheet, initial, onDone, onRecord, preview }) {
       )}
       <div className="form-grid">
         {visible.map((f) => <Field key={f.key} f={f} value={row[f.key]} onChange={set} data={data} />)}
+        {canShare && (
+          <label className="field">
+            <span>Share with household</span>
+            <select value={households.some((h) => h.id === row.shareHousehold) ? row.shareHousehold : ''} onChange={(e) => set('shareHousehold', e.target.value)}>
+              <option value="">🔒 Private — only me</option>
+              {households.map((h) => <option key={h.id} value={h.id}>🏠 {h.name}</option>)}
+            </select>
+            <small>Members can see this entry, but can't change it</small>
+          </label>
+        )}
       </div>
       {preview && preview(row)}
       {err && <p className="form-error">{err}</p>}

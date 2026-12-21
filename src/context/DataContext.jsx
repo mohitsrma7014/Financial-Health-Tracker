@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import * as api from '../lib/api.js'
 import { attachRevisions } from '../lib/finance.js'
+import * as social from '../lib/social.js'
 
 // drop computed keys like _revs before saving
 const clean = (row) => Object.fromEntries(Object.entries(row).filter(([k]) => !k.startsWith('_')))
@@ -40,6 +41,7 @@ export function DataProvider({ children }) {
 
   const save = async (sheet, row) => {
     const r = { ...clean(row), id: row.id || api.uid(), updatedAt: new Date().toISOString() }
+    const prev = data[sheet]?.find((x) => x.id === r.id)
     setData((d) => {
       const list = d[sheet].some((x) => x.id === r.id) ? d[sheet].map((x) => (x.id === r.id ? r : x)) : [...d[sheet], r]
       return { ...d, [sheet]: list }
@@ -50,6 +52,14 @@ export function DataProvider({ children }) {
     } catch (e) {
       setError(`Save failed: ${friendly(e)}`)
       reload()
+      setSaving(false)
+      return
+    }
+    // shared copies (household / friend splits)
+    try {
+      if (mode === 'cloud') await social.afterSave(sheet, r, prev)
+    } catch (e) {
+      setError(`Saved, but sharing didn't update: ${e.message}`)
     } finally {
       setSaving(false)
     }
@@ -69,6 +79,7 @@ export function DataProvider({ children }) {
     setSaving(true)
     try {
       await api.remove(sheet, id)
+      if (mode === 'cloud') await social.afterRemove(sheet, row).catch((e) => setError(`Deleted, but the shared copy wasn't removed: ${e.message}`))
       for (const r of linkedRevs) await api.remove('Revisions', r.id)
       for (const r of linkedPays) await api.remove('Payments', r.id)
       // remember the deletion so an old browser copy can't bring it back

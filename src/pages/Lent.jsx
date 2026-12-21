@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSocial } from '../context/SocialContext.jsx'
+import { ApprovalsCard, YouOweCard } from '../components/SharedSplits.jsx'
 import {
-  HandCoins, Users, Plus, Trash2, Pencil, Check, MessageCircle, AlertTriangle, CalendarClock, ArrowDownLeft, Split, UserPlus, X, CheckCheck, Receipt, IndianRupee, Undo2,
+  HandCoins, Users, Plus, Link2, Trash2, Pencil, Check, MessageCircle, AlertTriangle, CalendarClock, ArrowDownLeft, Split, UserPlus, X, CheckCheck, Receipt, IndianRupee, Undo2,
 } from 'lucide-react'
 import { useData } from '../context/DataContext.jsx'
 import { receivables, num, parseDate, recvState, addReceipt, undoLastReceipt, allocateFromPerson, withReceipts } from '../lib/finance.js'
@@ -94,6 +96,7 @@ function ReceiveForm({ row, person, onDone }) {
 /** Add / edit one transaction: money lent, or a bill you paid that others share */
 export function SplitForm({ group, onDone }) {
   const { data, save, remove } = useData()
+  const { linkable } = useSocial()
   const names = useMemo(() => receivables(data).names, [data])
   const editing = !!group
   const [f, setF] = useState(() =>
@@ -102,7 +105,7 @@ export function SplitForm({ group, onDone }) {
           groupId: group.groupId, kind: group.kind || 'Split', title: group.title, date: group.date, total: group.total || '', paidVia: group.paidVia || 'UPI',
           dueBy: group.dueBy || '', eventId: group.eventId || '', notes: group.notes || '', includeMe: group.includeMe !== 'No', splitMode: group.splitMode || 'Equal',
           addMyShare: !!group.myShareExpenseId, category: data.OneTime.find((o) => o.id === group.myShareExpenseId)?.category || 'Eating Out',
-          people: group.rows.map((r) => ({ name: r.person, amount: r.amount, receipts: recvState(r).list })),
+          people: group.rows.map((r) => ({ name: r.person, amount: r.amount, receipts: recvState(r).list, linkedUser: r.linkedUser || '' })),
         }
       : {
           groupId: uid(), kind: 'Split', title: '', date: todayIso(), total: '', paidVia: 'UPI', dueBy: plusDays(7), eventId: '', notes: '',
@@ -148,7 +151,7 @@ export function SplitForm({ group, onDone }) {
       save('Receivables', withReceipts({
         id, groupId: f.groupId, title: f.title.trim(), kind: f.kind, date: f.date, total: r2(total), myShare, includeMe: f.includeMe && !lent ? 'Yes' : 'No',
         splitMode: lent ? 'Custom' : f.splitMode, person: p.name.trim(), amount: r2(amounts[k]), dueBy: f.dueBy,
-        paidVia: f.paidVia, eventId: f.eventId, notes: f.notes,
+        paidVia: f.paidVia, eventId: f.eventId, notes: f.notes, linkedUser: p.linkedUser || '',
         myShareExpenseId: !lent && f.addMyShare && myShare > 0 ? `${f.groupId}-me` : '',
       }, p.receipts || []))
     })
@@ -219,11 +222,19 @@ export function SplitForm({ group, onDone }) {
             ) : (
               <span className="readout" style={{ width: 130, textAlign: 'right' }}>{p.name.trim() ? inr(amounts[i]) : '—'}</span>
             )}
+            {linkable.length > 0 && (
+              <select className="search link-select" style={{ paddingLeft: 10, width: 150 }} value={p.linkedUser || ''} title="Link to a friend on FinPulse — they see it and can mark it paid"
+                onChange={(e) => { const fr = linkable.find((x) => x.id === e.target.value); setPerson(i, { linkedUser: e.target.value, ...(fr && !p.name.trim() ? { name: fr.name } : {}) }) }}>
+                <option value="">Not on FinPulse</option>
+                {linkable.map((fr) => <option key={fr.id} value={fr.id}>🔗 {fr.name}</option>)}
+              </select>
+            )}
             {editing && p.receipts?.length > 0 && <Badge tone="green">{inr(p.receipts.reduce((a, x) => a + num(x.amt), 0))} received</Badge>}
             <button type="button" className="icon-btn danger" onClick={() => set({ people: f.people.filter((_, k) => k !== i) })} aria-label="Remove person"><X size={15} /></button>
           </div>
         ))}
         <button type="button" className="link" onClick={() => set({ people: [...f.people, { name: '', amount: '' }] })}><UserPlus size={14} />Add person</button>
+        {linkable.length > 0 && <p className="small muted" style={{ margin: '8px 0 0' }}>🔗 Linked friends see their share in FinPulse and can tap “I've paid” — it counts once you approve.</p>}
       </div>
 
       {total > 0 && named.length > 0 && (
@@ -257,6 +268,8 @@ export function SplitForm({ group, onDone }) {
 }
 
 export default function LentPage() {
+  const { owedLinked, refresh: refreshSocial } = useSocial()
+  useEffect(() => { refreshSocial() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- friends' payments on open
   const { data, save, remove } = useData()
   const r = useMemo(() => receivables(data), [data])
   const [form, setForm] = useState(null) // null | {group?}
@@ -296,6 +309,9 @@ export default function LentPage() {
         <Stat icon={CheckCheck} tone="blue" label="Collected this month" value={inr(collectedThisMonth)} />
         <Stat icon={Receipt} tone="brand" label="Entries" value={r.groups.length} sub={`${r.groups.filter((g) => !g.settled).length} still open`} />
       </div>
+
+      <ApprovalsCard />
+      <YouOweCard />
 
       {peopleOpen.length > 0 && (
         <Card title="Who owes you" icon={Users} action={person && <button className="link" onClick={() => setPerson('')}>Show everyone</button>}>
@@ -352,7 +368,10 @@ export default function LentPage() {
                             <button className={`pay-check ${st.full ? 'on' : st.partial ? 'part' : ''}`} style={{ width: 22, height: 22, borderRadius: 7 }} onClick={() => toggle(x)} title={st.full ? 'Received — click to undo the last payment' : 'Mark as fully received'}>
                               {st.full && <Check size={14} strokeWidth={3} />}
                             </button>
-                            <span className="grow item-title" style={{ fontWeight: 500 }}>{x.person}</span>
+                            <span className="grow item-title" style={{ fontWeight: 500 }}>
+                              {x.person}
+                              {x.linkedUser && <span className="linked-tag" title="Linked to their FinPulse account"><Link2 size={10} />{owedLinked[x.id]?.status === 'claimed' ? 'says paid · approve above' : 'FinPulse'}</span>}
+                            </span>
                             <span className={`due-when ${d.c}`} style={{ marginTop: 0 }}>{d.t}</span>
                             {!st.full && <button className="icon-btn change-btn" onClick={() => setReceiving({ row: x })} title="Record a part payment"><Plus size={13} />Part</button>}
                             <b className="num" style={{ minWidth: 76, textAlign: 'right' }}>{inr(x.amount)}</b>

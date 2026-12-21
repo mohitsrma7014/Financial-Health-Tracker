@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   LayoutDashboard, TrendingUp, HeartPulse, ArrowDownLeft, ArrowUpRight, Landmark, PiggyBank, Sparkles,
-  Settings as SettingsIcon, Plus, Menu, Moon, Sun, Cloud, HardDrive, X, Bell, LogOut, Target, PartyPopper, HandCoins,
+  Settings as SettingsIcon, Plus, Menu, Moon, Sun, Cloud, HardDrive, X, Bell, LogOut, Target, PartyPopper, HandCoins, Users,
 } from 'lucide-react'
 import { useData } from './context/DataContext.jsx'
 import { useTheme } from './lib/theme.jsx'
@@ -20,6 +20,11 @@ import Settings from './pages/Settings.jsx'
 import GoalsPage from './pages/Goals.jsx'
 import EventsPage from './pages/Events.jsx'
 import LentPage, { SplitForm } from './pages/Lent.jsx'
+import PeoplePage from './pages/People.jsx'
+import InviteAccept from './components/InviteAccept.jsx'
+import { useSocial } from './context/SocialContext.jsx'
+import { cloudEnabled } from './lib/supabase.js'
+import { pendingInvite } from './lib/social.js'
 import { IncomesPage, ExpensesPage, LoansPage, SavingsPage, OneTimePage, LoanPreview } from './pages/DataPages.jsx'
 
 export const NAV = [
@@ -38,6 +43,7 @@ export const NAV = [
     { id: 'OneTime', label: 'Irregular', icon: Sparkles, sheet: 'OneTime' },
     { id: 'Events', label: 'Events', icon: PartyPopper, sheet: 'Events' },
     { id: 'Lent', label: 'Lent & splits', icon: HandCoins, sheet: 'Receivables' },
+    ...(cloudEnabled ? [{ id: 'People', label: 'Family & friends', icon: Users }] : []),
   ] },
   { group: 'App', items: [{ id: 'Settings', label: 'Settings', icon: SettingsIcon }] },
 ]
@@ -113,7 +119,7 @@ function useFirstRunImport(mode, ready, data) {
   const [show, setShow] = useState(false)
   const { user } = useAuth()
   useEffect(() => {
-    if (mode !== 'cloud' || !ready || !user) return
+    if (mode !== 'cloud' || !ready || !user || pendingInvite()) return // an invite is shown first
     const key = `finpulse_import_offered_${user.id}`
     if (countRows(data) === 0 && !localStorage.getItem(key)) { localStorage.setItem(key, '1'); setShow(true) }
   }, [mode, ready, user, data])
@@ -132,6 +138,9 @@ export default function App() {
   const duesR = useDues()
   useDueNotifications(duesR, prefs)
   const dueCount = duesR.open.length
+  const soc = useSocial()
+  // friends' "I've paid" waiting for you + what you still owe friends
+  const splitCount = soc.toApprove.length + soc.iOwe.filter((x) => x.status === 'open').length
 
   useEffect(() => {
     const onHash = () => setPage(location.hash.slice(1) || 'Dashboard')
@@ -152,6 +161,7 @@ export default function App() {
     Goals: <GoalsPage />,
     Events: <EventsPage />,
     Lent: <LentPage />,
+    People: <PeoplePage />,
     Incomes: <IncomesPage />,
     Expenses: <ExpensesPage />,
     Loans: <LoansPage />,
@@ -190,6 +200,7 @@ export default function App() {
                 {n.label}
                 {n.sheet && data[n.sheet]?.length > 0 && <span className="count">{data[n.sheet].length}</span>}
                 {n.id === 'Dues' && dueCount > 0 && <span className={`nav-badge ${duesR.overdue.length ? 'red' : ''}`}>{dueCount}</span>}
+                {n.id === 'Lent' && splitCount > 0 && <span className="nav-badge" title="Approvals waiting / you owe friends">{splitCount}</span>}
               </button>
             ))}
           </div>
@@ -246,6 +257,7 @@ export default function App() {
         </Modal>
       )}
 
+      {ready && <InviteAccept go={go} />}
       {welcomeImport && <ImportWizard welcome onClose={() => setWelcomeImport(false)} />}
       {adding && <QuickAdd initialSheet={adding.sheet} onClose={() => setAdding(null)} go={go} />}
     </div>

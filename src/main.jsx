@@ -7,10 +7,13 @@ import { PrefsProvider } from './lib/prefs.jsx'
 import AuthGate from './context/AuthGate.jsx'
 import ErrorBoundary, { installErrorLogging } from './components/ErrorBoundary.jsx'
 import { registerServiceWorker } from './lib/pwa.js'
+import { SocialProvider } from './context/SocialContext.jsx'
+import { captureInviteFromUrl } from './lib/social.js'
 import '@fontsource-variable/inter'
 import './index.css'
 
 installErrorLogging()
+captureInviteFromUrl() // keep an invite link through the sign-in step
 registerServiceWorker()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
@@ -22,7 +25,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
             // a fresh data store per signed-in user; settings load from that user's account
             <DataProvider key={user?.id || 'local'}>
               <PrefsProvider>
-                <App />
+                <SocialProvider>
+                  <App />
+                </SocialProvider>
               </PrefsProvider>
             </DataProvider>
           )}

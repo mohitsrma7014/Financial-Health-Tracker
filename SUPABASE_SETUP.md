@@ -82,3 +82,14 @@ Every morning at **9:00 AM (India time)** each device that turned reminders on g
 
 iPhone / iPad: install FinPulse first (Share → Add to Home Screen, iOS 16.4+), open it from the home screen, then switch reminders on.
 To check the daily run: SQL Editor → `select * from cron.job_run_details order by start_time desc limit 5;`
+
+---
+
+## Phase 4: family & friends
+
+One step: **SQL Editor** → paste all of `supabase/phase4.sql` → **Run**. Then open **Family & friends** in the app.
+
+- **Friends:** Family & friends → *Create friend invite link* → send it on WhatsApp. When they open it and sign in, you're connected.
+- **Shared splits:** Lent & splits → Add → next to a person pick *🔗 their name*. They see it under **You owe** and tap *I've paid*. It only counts once you tap **Received** under *Waiting for your approval* (or **Not received**).
+- **Household:** Family & friends → *Create a household* → *Create invite link*. To share an entry: open it → Edit → **Share with household**. Members see only shared entries and can't edit them.
+- Invite links work for 7 days. Removing someone from a household removes their shared entries from it.

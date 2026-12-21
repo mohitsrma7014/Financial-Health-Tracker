@@ -581,3 +581,23 @@ a.login-btn { text-decoration: none; }
 .pw-wrap input { width: 100%; padding-right: 42px; }
 .pw-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--muted); padding: 6px; display: inline-flex; cursor: pointer; border-radius: 8px; }
 .pw-eye:hover { color: var(--text); }
+
+/* Family & friends */
+.section-title { display: flex; align-items: center; gap: 8px; font-size: 17px; margin: 8px 0 -6px; }
+.invite-box { background: var(--surface-3); border-radius: 12px; padding: 10px 12px; }
+.invite-url { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.member-block { border-bottom: 1px solid var(--line); padding-bottom: 8px; margin-bottom: 4px; }
+.member-block .toggle-row { border-bottom: 0; }
+.shared-list { display: flex; flex-direction: column; gap: 6px; padding: 2px 0 6px; }
+.shared-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 13px; background: var(--surface-2, var(--surface-3)); border-radius: 10px; padding: 7px 10px; }
+.shared-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.shared-amt { font-variant-numeric: tabular-nums; color: var(--text-2); white-space: nowrap; }
+.owe-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.owe-row:last-child { border-bottom: 0; }
+.owe-row .owe-title { font-weight: 600; }
+.owe-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.claim-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; grid-column: 1 / -1; }
+.claim-form input { max-width: 140px; }
+.linked-tag { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--brand); background: var(--brand-soft, rgba(91,91,246,.12)); border-radius: 99px; padding: 1px 7px; margin-left: 6px; vertical-align: 1px; }
+@media (max-width: 640px) { .owe-row { grid-template-columns: 1fr; } .owe-actions { justify-content: flex-start; } }
+.nav-item .count + .nav-badge { margin-left: 6px; }
