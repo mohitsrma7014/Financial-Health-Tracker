@@ -32,7 +32,7 @@ export default function Login() {
   const [email, setEmail] = useState(() => localStorage.getItem('finpulse_last_email') || '')
   const [step, setStep] = useState('email') // email | sent
   // password (default once this browser has used one) | link
-  const [mode, setMode] = useState(() => localStorage.getItem('finpulse_login_mode') || 'link')
+  const [mode, setMode] = useState(() => localStorage.getItem('finpulse_login_mode') || 'password')
   const [password, setPassword] = useState('')
   const [showPw, setShowPw] = useState(false)
   const [showCode, setShowCode] = useState(false)
@@ -145,7 +145,7 @@ export default function Login() {
                 </form>
                 <div className="login-or"><span>or</span></div>
                 <button className="btn ghost login-btn" onClick={() => { switchMode('link'); send() }} disabled={busy || wait > 0}><Mail size={16} />Email me a sign-in link</button>
-                <p className="small muted" style={{ margin: '12px 0 0' }}>Forgot your password? Use the email link, then change it in Settings.</p>
+                <p className="small muted" style={{ margin: '12px 0 0' }}>New here, no password yet, or forgot it? Use the email link — then set a password in Settings.</p>
               </>
             ) : (
               <>
