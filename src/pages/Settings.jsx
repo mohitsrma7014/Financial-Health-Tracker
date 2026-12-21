@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import {
-  Cloud, BookOpen, BellRing, ShieldCheck, Database, Upload, Download, RotateCcw, FileJson, FlaskConical, RefreshCw, Archive, Trash2, Unplug, UserRound, LogOut, Import, Smartphone, Download as DownloadIcon, UserX, CheckCircle2, Share,
+  Cloud, BookOpen, BellRing, ShieldCheck, Database, Upload, Download, RotateCcw, FileJson, FlaskConical, RefreshCw, Archive, Trash2, Unplug, UserRound, LogOut, Import, Smartphone, KeyRound, Download as DownloadIcon, UserX, CheckCircle2, Share,
 } from 'lucide-react'
 import { useData } from '../context/DataContext.jsx'
 import { usePrefs } from '../lib/prefs.jsx'
@@ -10,6 +10,7 @@ import { fmtDate } from '../lib/format.js'
 import { Card, Badge, Modal } from '../components/UI.jsx'
 import ImportWizard from '../components/ImportWizard.jsx'
 import { useAuth } from '../context/AuthGate.jsx'
+import PasswordForm, { hasPassword } from '../components/PasswordForm.jsx'
 import { canPrompt, promptInstall, isInstalled, isIOS, onInstallChange } from '../lib/pwa.js'
 import { pushConfigured, pushSupported, currentSubscription, enablePush, disablePush, sendTestPush, myDevices } from '../lib/push.js'
 import { useEffect } from 'react'
@@ -79,6 +80,7 @@ export default function Settings() {
   const { raw: data, mode, reload, replaceAll } = useData()
   const { prefs, update, synced } = usePrefs()
   const [, rerender] = useState(0)
+  const [pwOpen, setPwOpen] = useState(false)
   const [pushOn, setPushOn] = useState(false)
   const [pushBusy, setPushBusy] = useState(false)
   const [devices, setDevices] = useState([])
@@ -204,6 +206,14 @@ export default function Settings() {
           <div className="toggle-row">
             <div><b>{user?.email}</b><span className="small muted">Signed in · your data is private to this account and syncs on every device</span></div>
             <button className="btn ghost small-btn" onClick={() => confirm('Sign out on this device?') && signOut()}><LogOut size={14} />Sign out</button>
+          </div>
+          <div className="toggle-row" style={pwOpen ? { flexWrap: 'wrap' } : undefined}>
+            <div>
+              <b>Password</b>
+              <span className="small muted">{hasPassword(user) ? 'Set · sign in with email + password, no email link needed' : 'Not set · set one to sign in without waiting for an email'}</span>
+            </div>
+            {!pwOpen && <button className="btn ghost small-btn" onClick={() => setPwOpen(true)}><KeyRound size={14} />{hasPassword(user) ? 'Change' : 'Set password'}</button>}
+            {pwOpen && <div style={{ flexBasis: '100%' }}><PasswordForm user={user} onCancel={() => setPwOpen(false)} onDone={() => { setPwOpen(false); setMsg('✅ Password saved. Next time, sign in with your email and this password.') }} /></div>}
           </div>
           <div className="toggle-row">
             <div><b>Import existing data</b><span className="small muted">From your Google Sheet, an Excel file, a backup or this browser — with a preview first</span></div>

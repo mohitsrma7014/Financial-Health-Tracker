@@ -575,3 +575,9 @@ ul.plain { padding-left: 16px; margin: 6px 0 0; line-height: 1.7; }
 .sent-steps li svg { margin-top: 2px; color: var(--brand); }
 a.login-btn { text-decoration: none; }
 .code-form { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line); }
+
+/* password field with show/hide */
+.pw-wrap { position: relative; }
+.pw-wrap input { width: 100%; padding-right: 42px; }
+.pw-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--muted); padding: 6px; display: inline-flex; cursor: pointer; border-radius: 8px; }
+.pw-eye:hover { color: var(--text); }

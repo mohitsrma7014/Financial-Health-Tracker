@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Mail, KeyRound, ArrowLeft, ShieldCheck, Loader2, MailOpen, ExternalLink, RotateCw, MousePointerClick } from 'lucide-react'
+import { Mail, KeyRound, Eye, EyeOff, LogIn, ArrowLeft, ShieldCheck, Loader2, MailOpen, ExternalLink, RotateCw, MousePointerClick } from 'lucide-react'
 import { supabase, googleLoginEnabled } from '../lib/supabase.js'
 
 function GoogleIcon() {
@@ -31,6 +31,10 @@ const friendly = (m = '') =>
 export default function Login() {
   const [email, setEmail] = useState(() => localStorage.getItem('finpulse_last_email') || '')
   const [step, setStep] = useState('email') // email | sent
+  // password (default once this browser has used one) | link
+  const [mode, setMode] = useState(() => localStorage.getItem('finpulse_login_mode') || 'link')
+  const [password, setPassword] = useState('')
+  const [showPw, setShowPw] = useState(false)
   const [showCode, setShowCode] = useState(false)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
@@ -67,6 +71,26 @@ export default function Login() {
     setWait(60)
   }
 
+  const signInPassword = async (e) => {
+    e.preventDefault()
+    if (busy) return
+    const em = email.trim().toLowerCase()
+    if (!/^\S+@\S+\.\S+$/.test(em)) return setErr('Enter a valid email address.')
+    if (!password) return setErr('Enter your password.')
+    setBusy(true); setErr('')
+    const { error } = await supabase.auth.signInWithPassword({ email: em, password })
+    setBusy(false)
+    if (error) {
+      return setErr(/invalid login|invalid credentials/i.test(error.message)
+        ? 'Wrong email or password. No password yet, or forgot it? Use the “Email me a sign-in link” button, then set one in Settings.'
+        : friendly(error.message))
+    }
+    localStorage.setItem('finpulse_last_email', em)
+    localStorage.setItem('finpulse_login_mode', 'password')
+  }
+
+  const switchMode = (m) => { setMode(m); setErr(''); localStorage.setItem('finpulse_login_mode', m) }
+
   const verify = async (e) => {
     e.preventDefault()
     if (busy) return
@@ -101,16 +125,43 @@ export default function Login() {
                 <div className="login-or"><span>or</span></div>
               </>
             )}
-            <form onSubmit={send} className="form">
-              <label className="field">
-                <span>Email</span>
-                <input type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
-              </label>
-              <button className="btn login-btn" disabled={busy} style={{ marginTop: 14 }}>
-                {busy ? <Loader2 size={16} className="spin" /> : <Mail size={16} />}Email me a sign-in link
-              </button>
-            </form>
-            <p className="small muted" style={{ margin: '12px 0 0' }}>New here? The same link creates your account.</p>
+            {mode === 'password' ? (
+              <>
+                <form onSubmit={signInPassword} className="form">
+                  <label className="field">
+                    <span>Email</span>
+                    <input type="email" autoComplete="username" autoFocus={!email} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+                  </label>
+                  <label className="field" style={{ marginTop: 10 }}>
+                    <span>Password</span>
+                    <div className="pw-wrap">
+                      <input type={showPw ? 'text' : 'password'} autoComplete="current-password" autoFocus={!!email} value={password} onChange={(e) => setPassword(e.target.value)} />
+                      <button type="button" className="pw-eye" onClick={() => setShowPw((v) => !v)} aria-label={showPw ? 'Hide password' : 'Show password'}>{showPw ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+                    </div>
+                  </label>
+                  <button className="btn login-btn" disabled={busy} style={{ marginTop: 14 }}>
+                    {busy ? <Loader2 size={16} className="spin" /> : <LogIn size={16} />}Sign in
+                  </button>
+                </form>
+                <div className="login-or"><span>or</span></div>
+                <button className="btn ghost login-btn" onClick={() => { switchMode('link'); send() }} disabled={busy || wait > 0}><Mail size={16} />Email me a sign-in link</button>
+                <p className="small muted" style={{ margin: '12px 0 0' }}>Forgot your password? Use the email link, then change it in Settings.</p>
+              </>
+            ) : (
+              <>
+                <form onSubmit={send} className="form">
+                  <label className="field">
+                    <span>Email</span>
+                    <input type="email" autoComplete="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+                  </label>
+                  <button className="btn login-btn" disabled={busy} style={{ marginTop: 14 }}>
+                    {busy ? <Loader2 size={16} className="spin" /> : <Mail size={16} />}Email me a sign-in link
+                  </button>
+                </form>
+                <p className="small muted" style={{ margin: '12px 0 0' }}>New here? The same link creates your account.</p>
+                <button type="button" className="link" style={{ marginTop: 12 }} onClick={() => switchMode('password')}><KeyRound size={14} />Sign in with password</button>
+              </>
+            )}
           </>
         ) : (
           <>
@@ -152,7 +203,7 @@ export default function Login() {
 
         {err && <p className="form-error" style={{ marginTop: 14 }}>{err}</p>}
         <p className="small muted row" style={{ gap: 6, marginTop: 22, marginBottom: 0 }}>
-          <ShieldCheck size={14} />No password needed. Your data is private to your account.
+          <ShieldCheck size={14} />Your data is private to your account.
         </p>
       </div>
     </div>
