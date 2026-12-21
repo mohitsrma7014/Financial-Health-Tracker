@@ -98,6 +98,13 @@ async function pushToUser(userId, subs, message, vapid) {
 }
 
 export async function handler(req) {
+  try { return await handle(req) } catch (e) {
+    console.error('send-reminders failed:', e)
+    return new Response(JSON.stringify({ error: `Function error: ${e?.message || e}` }), { status: 500, headers: { ...CORS, 'Content-Type': 'application/json' } })
+  }
+}
+
+async function handle(req) {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   const vapid = { publicKey: env('VAPID_PUBLIC_KEY'), privateKey: env('VAPID_PRIVATE_KEY'), subject: env('VAPID_SUBJECT') || 'mailto:admin@example.com' }
   if (!vapid.publicKey || !vapid.privateKey) return json({ error: 'VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY secrets are not set' }, 500)

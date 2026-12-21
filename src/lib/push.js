@@ -61,7 +61,8 @@ export async function sendTestPush() {
   if (error) {
     let msg = error.message
     try { const body = await error.context?.json?.(); if (body?.error) msg = body.error } catch { /* ignore */ }
-    if (/Failed to send a request|not found|404/i.test(msg)) msg = 'The send-reminders function is not deployed yet (see the Phase 3 setup steps).'
+    if (error.name === 'FunctionsFetchError') msg = 'Could not reach the send-reminders function. Check it is deployed with the code from this version, and try again.'
+    else if (error.context?.status === 404) msg = 'The send-reminders function is not deployed yet (see the Phase 3 setup steps).'
     throw new Error(msg)
   }
   return data
