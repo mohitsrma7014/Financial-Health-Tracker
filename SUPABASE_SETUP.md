@@ -47,6 +47,13 @@ Your current Google Sheet keeps working until you switch, and its data comes acr
 
 Re-running an import is safe: matching entries are skipped, so nothing is duplicated, and anything you deleted is never brought back.
 
+## Phase 2 update (already set up before? run this once)
+If you created the database **before** Phase 2, open **SQL Editor → New query**, paste [`supabase/phase2.sql`](supabase/phase2.sql) and click **Run**. It adds:
+- **Delete my account** (Settings → Account), which removes the login and all its data
+- **app_errors**, a private crash log. You can read it in **Table Editor → app_errors**; users can only add reports, never read them.
+
+New projects get both automatically from `schema.sql`.
+
 ## Good to know
 - **Each person's data is private.** Policies only allow `user_id = auth.uid()`, which was tested with two accounts.
 - **Restore points** are stored per user in the browser; **Export backup** downloads a full copy any time.

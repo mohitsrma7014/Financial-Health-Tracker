@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import {
-  Cloud, BookOpen, BellRing, ShieldCheck, Database, Upload, Download, RotateCcw, FileJson, FlaskConical, RefreshCw, Archive, Trash2, Unplug, UserRound, LogOut, Import,
+  Cloud, BookOpen, BellRing, ShieldCheck, Database, Upload, Download, RotateCcw, FileJson, FlaskConical, RefreshCw, Archive, Trash2, Unplug, UserRound, LogOut, Import, Smartphone, Download as DownloadIcon, UserX, CheckCircle2, Share,
 } from 'lucide-react'
 import { useData } from '../context/DataContext.jsx'
 import { usePrefs } from '../lib/prefs.jsx'
@@ -10,6 +10,8 @@ import { fmtDate } from '../lib/format.js'
 import { Card, Badge, Modal } from '../components/UI.jsx'
 import ImportWizard from '../components/ImportWizard.jsx'
 import { useAuth } from '../context/AuthGate.jsx'
+import { canPrompt, promptInstall, isInstalled, isIOS, onInstallChange } from '../lib/pwa.js'
+import { useEffect } from 'react'
 
 const LABEL = { Incomes: 'Incomes', Expenses: 'Expenses', Loans: 'Loans', Savings: 'Savings', OneTime: 'One-time', Goals: 'Goals', Events: 'Events', Receivables: 'Lent & splits', Revisions: 'Change history', Payments: 'Paid marks' }
 const when = (iso) => new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -74,7 +76,9 @@ function UploadReview({ plan, onClose, onDone }) {
 
 export default function Settings() {
   const { raw: data, mode, reload, replaceAll } = useData()
-  const { prefs, update } = usePrefs()
+  const { prefs, update, synced } = usePrefs()
+  const [, rerender] = useState(0)
+  useEffect(() => onInstallChange(() => rerender((x) => x + 1)), [])
   const [cfg, setCfg] = useState(api.getConfig())
   const [msg, setMsg] = useState('')
   const [plan, setPlan] = useState(null)
@@ -185,6 +189,13 @@ export default function Settings() {
             <button className="btn small-btn" onClick={() => setImporting(true)}><Import size={14} />Import</button>
           </div>
           <div className="toggle-row">
+            <div><b>Delete my account</b><span className="small muted">Removes your login and everything in it, permanently</span></div>
+            <button className="btn ghost small-btn danger-btn" onClick={async () => {
+              if (!typed(`Permanently delete the account ${user?.email} and ALL its data? Export a backup first if you might need it.`, 'DELETE')) return
+              try { await api.deleteMyAccount(); localStorage.removeItem(`finpulse_import_offered_${user?.id}`); await signOut() } catch (e) { setMsg(`❌ ${e.message}`) }
+            }}><UserX size={14} />Delete account</button>
+          </div>
+          <div className="toggle-row">
             <div><b>Delete all my data</b><span className="small muted">Permanently removes every entry in this account. Export a backup first.</span></div>
             <button className="btn ghost small-btn danger-btn" onClick={async () => {
               if (!typed('This permanently deletes ALL your FinPulse data from the cloud. It cannot be undone.', 'DELETE')) return
@@ -211,7 +222,7 @@ export default function Settings() {
         </Card>
         )}
 
-        <Card title="Reminders" icon={BellRing}>
+        <Card title="Reminders" icon={BellRing} action={synced && <Badge tone="green">Saved to your account</Badge>}>
           <div className="toggle-row">
             <div><b>Remind me this many days ahead</b><span className="small muted">Dues show as alerts until ticked as paid</span></div>
             <input type="number" min="1" max="90" value={prefs.dueDays} onChange={(e) => update({ dueDays: Math.max(1, Math.min(90, Number(e.target.value) || 20)) })} style={{ width: 80, paddingLeft: 12 }} className="search" />
@@ -233,6 +244,23 @@ export default function Settings() {
           </div>
         </Card>
       </div>
+
+      <Card title="Install FinPulse" icon={Smartphone}>
+        {isInstalled() ? (
+          <p className="row" style={{ gap: 8, margin: 0 }}><CheckCircle2 size={16} className="pos" />You're using the installed app.</p>
+        ) : canPrompt() ? (
+          <div className="toggle-row">
+            <div><b>Add FinPulse to this device</b><span className="small muted">Opens in its own window with its own icon, loads instantly, and is ready for reminder notifications</span></div>
+            <button className="btn small-btn" onClick={async () => { if (await promptInstall()) setMsg('✅ FinPulse installed — find it on your home screen / Start menu.') }}><DownloadIcon size={14} />Install</button>
+          </div>
+        ) : isIOS() ? (
+          <p className="small" style={{ margin: 0 }}>On iPhone / iPad: open this page in <b>Safari</b>, tap <Share size={13} style={{ verticalAlign: -2 }} /> <b>Share</b>, then <b>Add to Home Screen</b>.</p>
+        ) : (
+          <p className="small muted" style={{ margin: 0 }}>
+            In Chrome or Edge, use the <b>install icon</b> in the address bar, or the browser menu → <b>Install FinPulse</b> / <b>Add to Home screen</b>. (If you don't see it, reload once — the browser needs a moment to recognise the app.)
+          </p>
+        )}
+      </Card>
 
       <Card title="Safety" icon={ShieldCheck}>
         <div className="grid-2">

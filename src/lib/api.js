@@ -1,7 +1,7 @@
 // Data access: Supabase cloud (multi-user, when configured), Google Sheets (via Apps Script web app)
 // or browser localStorage (demo/offline).
 import { supabase, cloudEnabled, getCurrentUser } from './supabase.js'
-export const SHEETS = ['Incomes', 'Expenses', 'Loans', 'Savings', 'OneTime', 'Goals', 'Events', 'Receivables', 'Revisions', 'Payments', 'Deleted']
+export const SHEETS = ['Incomes', 'Expenses', 'Loans', 'Savings', 'OneTime', 'Goals', 'Events', 'Receivables', 'Revisions', 'Payments', 'Deleted', 'Settings']
 // Tabs whose rows the user enters (shown in upload review)
 export const USER_SHEETS = ['Incomes', 'Expenses', 'Loans', 'Savings', 'OneTime', 'Goals', 'Events', 'Receivables', 'Revisions', 'Payments']
 const SNAP_BASE = 'finpulse_snapshots'
@@ -86,6 +86,29 @@ export async function cloudUpsertMany(items, onProgress) {
     sbErr(error)
     onProgress?.(Math.min(rows.length, i + 400), rows.length)
   }
+}
+
+// Remove the login itself and (via cascade) every row it owns
+export async function deleteMyAccount() {
+  const { error } = await supabase.rpc('delete_my_account')
+  if (error && /function .*delete_my_account|could not find/i.test(error.message))
+    throw new Error('Account deletion is not set up yet — run supabase/phase2.sql in the Supabase SQL Editor.')
+  sbErr(error)
+}
+
+// Private crash log (Supabase table app_errors; only you can read it in the dashboard)
+let logged = 0
+const seen = new Set()
+export async function logError(err, extra = '') {
+  try {
+    if (mode() !== 'cloud' || !getCurrentUser() || logged >= 10) return
+    const message = String(err?.message || err || 'Unknown error').slice(0, 1000)
+    if (seen.has(message)) return
+    seen.add(message); logged++
+    await supabase.from('app_errors').insert({
+      message, stack: String(err?.stack || extra || '').slice(0, 4000), url: location.href.slice(0, 500), user_agent: navigator.userAgent.slice(0, 300),
+    })
+  } catch { /* never let logging break the app */ }
 }
 
 export async function deleteMyData() {

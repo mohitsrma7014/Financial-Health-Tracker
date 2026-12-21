@@ -10,6 +10,8 @@ Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` and the app becomes multi-u
 - one private account per person, protected by Row Level Security
 - an **import wizard** that brings data in from a Google Sheet, an Excel file, a backup or the browser
 
+Also in cloud mode: reminder settings saved to the account (they follow you across devices), **Delete my account**, and a private crash log (`app_errors`). On every version, the app is **installable** (PWA): Settings → Install FinPulse, or the browser's install icon. It opens in its own window, loads instantly and opens offline.
+
 Follow **[SUPABASE_SETUP.md](SUPABASE_SETUP.md)** for setup. The database schema is in [`supabase/schema.sql`](supabase/schema.sql). Without those variables, the app works as before (Google Sheets or browser storage).
 
 ## What it tracks
