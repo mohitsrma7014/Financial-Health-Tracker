@@ -419,7 +419,7 @@ export function snapshot(data, today = new Date()) {
   const totalSavings = data.Savings.reduce((a, s) => a + num(s.currentBalance), 0)
   const liquidSavings = data.Savings.filter((s) => s.liquid === 'Yes').reduce((a, s) => a + num(s.currentBalance), 0)
   const totalDebt = loans.reduce((a, l) => a + l.outstanding, 0)
-  const toCollect = (data.Receivables || []).filter((r) => r.received !== 'Yes').reduce((a, r) => a + num(r.amount), 0)
+  const toCollect = (data.Receivables || []).reduce((a, r) => a + recvState(r).remaining, 0)
 
   const incomeBySource = {}
   data.Incomes.forEach((i) => {
@@ -561,12 +561,14 @@ export function dues(data, { days = 20, includeBills = true, since, today = new 
   // money others owe you (lent / your share of a split) with a take-back date
   ;(data.Receivables || []).forEach((r) => {
     const dt = parseDate(r.dueBy)
-    if (!dt || dt > end || (dt < from && r.received === 'Yes')) return
-    const got = r.received === 'Yes'
+    const st = recvState(r)
+    if (!dt || dt > end || (dt < from && st.full)) return
+    const got = st.full
     const daysLeft = Math.round((dt - t0) / 86400000)
     out.push({
       kind: 'collect', sheet: 'Receivables', id: r.id, row: r, name: `Collect from ${r.person || 'someone'}`,
-      sub: r.kind === 'Lent' ? `Lent · ${r.title}` : `Share of ${r.title}`, amount: num(r.amount), date: dt, payId: `get-${r.id}`,
+      sub: `${r.kind === 'Lent' ? `Lent · ${r.title}` : `Share of ${r.title}`}${st.partial ? ` · ${inr(st.got)} of ${inr(num(r.amount))} received` : ''}`,
+      amount: got ? num(r.amount) : st.remaining, date: dt, payId: `get-${r.id}`,
       paid: got, paidOn: r.receivedOn, daysLeft, status: got ? 'paid' : daysLeft < 0 ? 'overdue' : daysLeft === 0 ? 'today' : 'upcoming',
     })
   })
@@ -613,8 +615,13 @@ export function buildProjection(data, months = 12, today = new Date()) {
     ;(data.Receivables || []).forEach((r) => {
       const out = parseDate(r.date)
       if (out && monthIdx(out) === idx && idx >= t) { oneExpense += num(r.amount); events.push({ name: r.kind === 'Lent' ? `Lent to ${r.person}` : `Paid ${r.person}'s share (${r.title})`, kind: 'Expense' }) }
-      const back = r.received === 'Yes' ? parseDate(r.receivedOn) : parseDate(r.dueBy)
-      if (back && monthIdx(back) === idx && (r.received !== 'Yes' || idx >= t)) { oneIncome += num(r.amount); events.push({ name: `${r.person} returns ${inr(num(r.amount))}`, kind: 'Income' }) }
+      const st = recvState(r)
+      st.list.forEach((x) => {
+        const on = parseDate(x.on)
+        if (on && monthIdx(on) === idx && idx >= t) { oneIncome += num(x.amt); events.push({ name: `${r.person} paid back ${inr(num(x.amt))}`, kind: 'Income' }) }
+      })
+      const due = parseDate(r.dueBy)
+      if (st.remaining > 0 && due && Math.max(monthIdx(due), t) === idx) { oneIncome += st.remaining; events.push({ name: `${r.person} returns ${inr(st.remaining)}`, kind: 'Income' }) }
     })
     // loans ending / incomes ending this month
     loans.forEach((l) => { if (l.endIdx === idx) events.push({ name: `${l.name} last EMI`, kind: 'Info' }) })
@@ -689,6 +696,47 @@ export function eventSummary(data, ev, today = new Date()) {
 /* ---------- Lent money & split expenses (others owe me) ----------
  * Receivables tab: one row per person who owes you, rows of one transaction share a groupId.
  */
+// Part payments: each share keeps a JSON log of receipts [{amt, on}]
+export function recvState(r) {
+  let list = []
+  try { list = typeof r.receipts === 'string' ? (r.receipts ? JSON.parse(r.receipts) : []) : Array.isArray(r.receipts) ? r.receipts : [] } catch { list = [] }
+  if (!list.length && r.received === 'Yes') list = [{ amt: num(r.amount), on: r.receivedOn || r.date }] // rows saved before part payments existed
+  const got = list.reduce((a, x) => a + num(x.amt), 0)
+  const amount = num(r.amount)
+  const remaining = Math.max(0, Math.round((amount - got) * 100) / 100)
+  return { list, got, remaining, full: remaining < 0.5, partial: got > 0 && remaining >= 0.5 }
+}
+
+export const withReceipts = (r, list) => {
+  const got = list.reduce((a, x) => a + num(x.amt), 0)
+  const full = num(r.amount) - got < 0.5
+  return { ...r, receipts: JSON.stringify(list), receivedAmount: Math.round(got * 100) / 100, received: full ? 'Yes' : 'No', receivedOn: full ? list[list.length - 1]?.on || '' : '' }
+}
+// add money received for one share (capped at what's left)
+export function addReceipt(r, amt, on) {
+  const st = recvState(r)
+  const x = Math.min(num(amt), st.remaining)
+  if (x <= 0) return r
+  return withReceipts(r, [...st.list, { amt: Math.round(x * 100) / 100, on }])
+}
+export function undoLastReceipt(r) {
+  const st = recvState(r)
+  return withReceipts(r, st.list.slice(0, -1))
+}
+// money received from a person: fill their oldest open shares first
+export function allocateFromPerson(rows, amt, on) {
+  let left = num(amt)
+  const out = []
+  ;[...rows].sort((a, b) => String(a.dueBy || a.date).localeCompare(String(b.dueBy || b.date))).forEach((r) => {
+    const st = recvState(r)
+    if (left <= 0.005 || st.full) return
+    const x = Math.min(left, st.remaining)
+    out.push(addReceipt(r, x, on))
+    left -= x
+  })
+  return { rows: out, extra: Math.max(0, Math.round(left * 100) / 100) }
+}
+
 export function receivables(data, today = new Date()) {
   const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate())
   const rows = data.Receivables || []
@@ -700,8 +748,9 @@ export function receivables(data, today = new Date()) {
       myShareExpenseId: r.myShareExpenseId, rows: [], open: 0, collected: 0,
     })
     g.rows.push(r)
-    if (r.received === 'Yes') g.collected += num(r.amount)
-    else g.open += num(r.amount)
+    const st = recvState(r)
+    g.collected += st.got
+    g.open += st.remaining
   })
   const people = {}
   rows.forEach((r) => {
@@ -710,10 +759,12 @@ export function receivables(data, today = new Date()) {
     const p = (people[key] = people[key] || { name: k, open: 0, total: 0, overdue: 0, rows: [], nextDue: null })
     p.total += num(r.amount)
     p.rows.push(r)
-    if (r.received !== 'Yes') {
-      p.open += num(r.amount)
+    const st = recvState(r)
+    p.got = (p.got || 0) + st.got
+    if (!st.full) {
+      p.open += st.remaining
       const d = parseDate(r.dueBy)
-      if (d && d < t0) p.overdue += num(r.amount)
+      if (d && d < t0) p.overdue += st.remaining
       if (d && (!p.nextDue || d < p.nextDue)) p.nextDue = d
     }
   })

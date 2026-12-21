@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import {
-  HandCoins, Users, Plus, Trash2, Pencil, Check, MessageCircle, AlertTriangle, CalendarClock, ArrowDownLeft, Split, UserPlus, X, CheckCheck, Receipt,
+  HandCoins, Users, Plus, Trash2, Pencil, Check, MessageCircle, AlertTriangle, CalendarClock, ArrowDownLeft, Split, UserPlus, X, CheckCheck, Receipt, IndianRupee, Undo2,
 } from 'lucide-react'
 import { useData } from '../context/DataContext.jsx'
-import { receivables, num, parseDate } from '../lib/finance.js'
+import { receivables, num, parseDate, recvState, addReceipt, undoLastReceipt, allocateFromPerson, withReceipts } from '../lib/finance.js'
 import { EXPENSE_CATEGORIES } from '../lib/schemas.js'
 import { uid } from '../lib/api.js'
 import { inr, inrShort, fmtDate } from '../lib/format.js'
-import { Card, Stat, Badge, Modal, Empty } from '../components/UI.jsx'
+import { Card, Stat, Badge, Modal, Empty, Progress } from '../components/UI.jsx'
 
 const todayIso = () => {
   const d = new Date()
@@ -21,21 +21,74 @@ const plusDays = (n) => {
 const r2 = (v) => Math.round(v * 100) / 100
 
 function dueText(r) {
-  if (r.received === 'Yes') return { t: `Received${r.receivedOn ? ' ' + fmtDate(r.receivedOn).slice(0, 6) : ''}`, c: 'paid' }
+  const st = recvState(r)
+  if (st.full) return { t: `Received${r.receivedOn ? ' ' + fmtDate(r.receivedOn).slice(0, 6) : ''}`, c: 'paid' }
   const d = parseDate(r.dueBy)
-  if (!d) return { t: 'No date set', c: '' }
+  const pre = st.partial ? `${inr(st.remaining)} left · ` : ''
+  if (!d) return { t: `${pre}no date set`, c: '' }
   const t0 = new Date(); t0.setHours(0, 0, 0, 0)
   const days = Math.round((d - t0) / 86400000)
-  if (days < 0) return { t: `${-days}d overdue`, c: 'overdue' }
-  if (days === 0) return { t: 'Due today', c: 'today' }
-  return { t: `by ${fmtDate(r.dueBy).slice(0, 6)}`, c: '' }
+  if (days < 0) return { t: `${pre}${-days}d overdue`, c: 'overdue' }
+  if (days === 0) return { t: `${pre}due today`, c: 'today' }
+  return { t: `${pre}by ${fmtDate(r.dueBy).slice(0, 6)}`, c: '' }
 }
 
 function waLink(person) {
-  const open = person.rows.filter((r) => r.received !== 'Yes')
-  const lines = open.map((r) => `• ${inr(r.amount)} — ${r.kind === 'Lent' ? 'money I lent' : `your share of ${r.title}`} (${fmtDate(r.date)})`)
+  const open = person.rows.filter((r) => !recvState(r).full)
+  const lines = open.map((r) => {
+    const st = recvState(r)
+    return `• ${inr(st.remaining)} — ${r.kind === 'Lent' ? 'money I lent' : `your share of ${r.title}`} (${fmtDate(r.date)})${st.partial ? ` [${inr(st.got)} of ${inr(r.amount)} already received]` : ''}`
+  })
   const msg = `Hi ${person.name} 👋\nJust a gentle reminder:\n${lines.join('\n')}\nTotal: ${inr(person.open)}\nThanks! 🙂`
   return `https://wa.me/?text=${encodeURIComponent(msg)}`
+}
+
+/** Record money received — for one share, or for a person (applied to their oldest shares first) */
+function ReceiveForm({ row, person, onDone }) {
+  const { save } = useData()
+  const open = person ? person.rows.filter((r) => !recvState(r).full) : [row]
+  const owed = open.reduce((a, r) => a + recvState(r).remaining, 0)
+  const [amt, setAmt] = useState(String(owed))
+  const [on, setOn] = useState(todayIso())
+  const [busy, setBusy] = useState(false)
+  const plan = useMemo(() => allocateFromPerson(open, Number(amt) || 0, on), [amt, on]) // eslint-disable-line react-hooks/exhaustive-deps
+  const submit = (e) => {
+    e.preventDefault()
+    if (busy || !(Number(amt) > 0)) return
+    setBusy(true)
+    plan.rows.forEach((r) => save('Receivables', r))
+    onDone()
+  }
+  return (
+    <form className="form" onSubmit={submit}>
+      <p className="muted small" style={{ marginTop: 0 }}>
+        {person ? <>{person.name} owes <b>{inr(owed)}</b> in total. Enter what they paid — it fills their oldest shares first.</> : <>{row.person} owes <b>{inr(owed)}</b> for {row.title}{recvState(row).got ? ` (${inr(recvState(row).got)} already received)` : ''}.</>}
+      </p>
+      <div className="form-grid">
+        <label className="field"><span>Amount received (₹)</span><input type="number" step="any" autoFocus value={amt} onChange={(e) => setAmt(e.target.value)} /></label>
+        <label className="field"><span>Received on</span><input type="date" value={on} onChange={(e) => setOn(e.target.value)} /></label>
+      </div>
+      <div className="row gap wrap" style={{ marginBottom: 12 }}>
+        <button type="button" className="chip" onClick={() => setAmt(String(owed))}>Full {inr(owed)}</button>
+        <button type="button" className="chip" onClick={() => setAmt(String(Math.round(owed / 2)))}>Half {inr(Math.round(owed / 2))}</button>
+        {[500, 1000, 2000].filter((v) => v < owed).map((v) => <button type="button" key={v} className="chip" onClick={() => setAmt(String(v))}>{inr(v)}</button>)}
+      </div>
+      {Number(amt) > 0 && (
+        <div className="preview-box">
+          {plan.rows.map((r) => {
+            const before = recvState(open.find((o) => o.id === r.id))
+            const after = recvState(r)
+            return <div key={r.id}>{inr(after.got - before.got)} → {r.title}{after.full ? ' · fully paid ✓' : ` · ${inr(after.remaining)} still left`}</div>
+          })}
+          {plan.extra > 0 && <div className="neg">{inr(plan.extra)} is more than they owe — it won't be recorded.</div>}
+        </div>
+      )}
+      <div className="form-actions">
+        <button type="button" className="btn ghost" onClick={onDone}>Cancel</button>
+        <button type="submit" className="btn" disabled={busy || !(Number(amt) > 0)}><IndianRupee size={15} />Record payment</button>
+      </div>
+    </form>
+  )
 }
 
 /** Add / edit one transaction: money lent, or a bill you paid that others share */
@@ -49,7 +102,7 @@ export function SplitForm({ group, onDone }) {
           groupId: group.groupId, kind: group.kind || 'Split', title: group.title, date: group.date, total: group.total || '', paidVia: group.paidVia || 'UPI',
           dueBy: group.dueBy || '', eventId: group.eventId || '', notes: group.notes || '', includeMe: group.includeMe !== 'No', splitMode: group.splitMode || 'Equal',
           addMyShare: !!group.myShareExpenseId, category: data.OneTime.find((o) => o.id === group.myShareExpenseId)?.category || 'Eating Out',
-          people: group.rows.map((r) => ({ name: r.person, amount: r.amount, received: r.received, receivedOn: r.receivedOn })),
+          people: group.rows.map((r) => ({ name: r.person, amount: r.amount, receipts: recvState(r).list })),
         }
       : {
           groupId: uid(), kind: 'Split', title: '', date: todayIso(), total: '', paidVia: 'UPI', dueBy: plusDays(7), eventId: '', notes: '',
@@ -92,12 +145,12 @@ export function SplitForm({ group, onDone }) {
       if (!p.name.trim()) return
       const id = `${f.groupId}-p${i++}`
       keep.add(id)
-      save('Receivables', {
+      save('Receivables', withReceipts({
         id, groupId: f.groupId, title: f.title.trim(), kind: f.kind, date: f.date, total: r2(total), myShare, includeMe: f.includeMe && !lent ? 'Yes' : 'No',
-        splitMode: lent ? 'Custom' : f.splitMode, person: p.name.trim(), amount: r2(amounts[k]), dueBy: f.dueBy, received: p.received === 'Yes' ? 'Yes' : 'No',
-        receivedOn: p.received === 'Yes' ? p.receivedOn || todayIso() : '', paidVia: f.paidVia, eventId: f.eventId, notes: f.notes,
+        splitMode: lent ? 'Custom' : f.splitMode, person: p.name.trim(), amount: r2(amounts[k]), dueBy: f.dueBy,
+        paidVia: f.paidVia, eventId: f.eventId, notes: f.notes,
         myShareExpenseId: !lent && f.addMyShare && myShare > 0 ? `${f.groupId}-me` : '',
-      })
+      }, p.receipts || []))
     })
     // people removed while editing
     ;(group?.rows || []).forEach((r) => { if (!keep.has(r.id)) remove('Receivables', r.id) })
@@ -166,7 +219,7 @@ export function SplitForm({ group, onDone }) {
             ) : (
               <span className="readout" style={{ width: 130, textAlign: 'right' }}>{p.name.trim() ? inr(amounts[i]) : '—'}</span>
             )}
-            {editing && p.received === 'Yes' && <Badge tone="green">received</Badge>}
+            {editing && p.receipts?.length > 0 && <Badge tone="green">{inr(p.receipts.reduce((a, x) => a + num(x.amt), 0))} received</Badge>}
             <button type="button" className="icon-btn danger" onClick={() => set({ people: f.people.filter((_, k) => k !== i) })} aria-label="Remove person"><X size={15} /></button>
           </div>
         ))}
@@ -209,9 +262,11 @@ export default function LentPage() {
   const [form, setForm] = useState(null) // null | {group?}
   const [view, setView] = useState('Open')
   const [person, setPerson] = useState('')
+  const [receiving, setReceiving] = useState(null) // { row } | { person }
 
-  const toggle = (row) => save('Receivables', { ...row, received: row.received === 'Yes' ? 'No' : 'Yes', receivedOn: row.received === 'Yes' ? '' : todayIso() })
-  const allReceived = (p) => p.rows.filter((x) => x.received !== 'Yes').forEach((x) => save('Receivables', { ...x, received: 'Yes', receivedOn: todayIso() }))
+  // tick = received in full; ticking a fully received share undoes its last payment
+  const toggle = (row) => save('Receivables', recvState(row).full ? undoLastReceipt(row) : addReceipt(row, recvState(row).remaining, todayIso()))
+  const allReceived = (p) => allocateFromPerson(p.rows, p.open, todayIso()).rows.forEach((x) => save('Receivables', x))
   const delGroup = (g) => {
     if (!confirm(`Delete "${g.title}" and its ${g.rows.length} share(s)?`)) return
     g.rows.forEach((x) => remove('Receivables', x.id))
@@ -222,7 +277,8 @@ export default function LentPage() {
     .filter((g) => (view === 'Open' ? !g.settled : view === 'Settled' ? g.settled : true))
     .filter((g) => !person || g.rows.some((x) => (x.person || '').trim().toLowerCase() === person.toLowerCase()))
   const peopleOpen = r.people.filter((p) => p.open > 0.5)
-  const collectedThisMonth = (data.Receivables || []).filter((x) => x.received === 'Yes' && String(x.receivedOn).slice(0, 7) === todayIso().slice(0, 7)).reduce((a, x) => a + num(x.amount), 0)
+  const month = todayIso().slice(0, 7)
+  const collectedThisMonth = (data.Receivables || []).reduce((a, x) => a + recvState(x).list.filter((p) => String(p.on).slice(0, 7) === month).reduce((b, p) => b + num(p.amt), 0), 0)
 
   return (
     <div className="page">
@@ -248,9 +304,10 @@ export default function LentPage() {
               <span className="item-avatar in">{p.name.slice(0, 1).toUpperCase()}</span>
               <div className="grow" style={{ cursor: 'pointer' }} onClick={() => setPerson(person === p.name ? '' : p.name)}>
                 <div className="item-title">{p.name}</div>
-                <div className="item-sub">{p.rows.filter((x) => x.received !== 'Yes').length} open · {p.overdue ? <span className="neg">{inr(p.overdue)} overdue</span> : p.nextDue ? `next by ${fmtDate(p.nextDue)}` : 'no date set'}</div>
+                <div className="item-sub">{p.rows.filter((x) => !recvState(x).full).length} open{p.got ? ` · ${inr(p.got)} received so far` : ''} · {p.overdue ? <span className="neg">{inr(p.overdue)} overdue</span> : p.nextDue ? `next by ${fmtDate(p.nextDue)}` : 'no date set'}</div>
               </div>
               <b className="num pos">{inr(p.open)}</b>
+              <button className="icon-btn change-btn" onClick={() => setReceiving({ person: p })} title={`Record money received from ${p.name}`}><IndianRupee size={15} /><span className="only-desktop">Got money</span></button>
               <a className="icon-btn wa" href={waLink(p)} target="_blank" rel="noreferrer" title={`Send ${p.name} a WhatsApp reminder`}><MessageCircle size={15} /><span className="only-desktop">Remind</span></a>
               <button className="icon-btn change-btn" onClick={() => confirm(`Mark everything from ${p.name} (${inr(p.open)}) as received?`) && allReceived(p)} title="Mark all received"><CheckCheck size={15} /><span className="only-desktop">All received</span></button>
             </div>
@@ -288,14 +345,27 @@ export default function LentPage() {
                   <div className="share-rows">
                     {g.rows.map((x) => {
                       const d = dueText(x)
+                      const st = recvState(x)
                       return (
-                        <div key={x.id} className={`share-row ${x.received === 'Yes' ? 'is-paid' : ''}`}>
-                          <button className={`pay-check ${x.received === 'Yes' ? 'on' : ''}`} style={{ width: 22, height: 22, borderRadius: 7 }} onClick={() => toggle(x)} title={x.received === 'Yes' ? 'Received — click to undo' : 'Mark as received'}>
-                            {x.received === 'Yes' && <Check size={14} strokeWidth={3} />}
-                          </button>
-                          <span className="grow item-title" style={{ fontWeight: 500 }}>{x.person}</span>
-                          <span className={`due-when ${d.c}`} style={{ marginTop: 0 }}>{d.t}</span>
-                          <b className="num" style={{ minWidth: 76, textAlign: 'right' }}>{inr(x.amount)}</b>
+                        <div key={x.id} className={`share-block ${st.full ? 'is-paid' : ''}`}>
+                          <div className="share-row">
+                            <button className={`pay-check ${st.full ? 'on' : st.partial ? 'part' : ''}`} style={{ width: 22, height: 22, borderRadius: 7 }} onClick={() => toggle(x)} title={st.full ? 'Received — click to undo the last payment' : 'Mark as fully received'}>
+                              {st.full && <Check size={14} strokeWidth={3} />}
+                            </button>
+                            <span className="grow item-title" style={{ fontWeight: 500 }}>{x.person}</span>
+                            <span className={`due-when ${d.c}`} style={{ marginTop: 0 }}>{d.t}</span>
+                            {!st.full && <button className="icon-btn change-btn" onClick={() => setReceiving({ row: x })} title="Record a part payment"><Plus size={13} />Part</button>}
+                            <b className="num" style={{ minWidth: 76, textAlign: 'right' }}>{inr(x.amount)}</b>
+                          </div>
+                          {st.got > 0 && (
+                            <div className="receipts">
+                              {!st.full && <Progress value={st.got / num(x.amount)} tone="green" />}
+                              <span className="small muted">
+                                Received {st.list.map((p) => `${inr(p.amt)} on ${fmtDate(p.on).slice(0, 6)}`).join(', ')}
+                              </span>
+                              <button className="link small" onClick={() => save('Receivables', undoLastReceipt(x))}><Undo2 size={12} />Undo last</button>
+                            </div>
+                          )}
                         </div>
                       )
                     })}
@@ -313,6 +383,12 @@ export default function LentPage() {
         )}
       </Card>
 
+      {receiving && (
+        <Modal title={receiving.person ? `Money received from ${receiving.person.name}` : `Part payment · ${receiving.row.person}`} onClose={() => setReceiving(null)}>
+          <ReceiveForm row={receiving.row} person={receiving.person} onDone={() => setReceiving(null)} />
+        </Modal>
+      )}
+
       {form && (
         <Modal title={form.group ? `Edit · ${form.group.title}` : 'Lent money / split a bill'} onClose={() => setForm(null)} wide>
           <SplitForm group={form.group} onDone={() => setForm(null)} />
@@ -326,11 +402,11 @@ export function ToCollectList({ groups }) {
   if (!groups.length) return null
   return (
     <Card title="To collect for this event" icon={HandCoins}>
-      {groups.flatMap((g) => g.rows.filter((x) => x.received !== 'Yes').map((x) => (
+      {groups.flatMap((g) => g.rows.filter((x) => !recvState(x).full).map((x) => (
         <div key={x.id} className="share-row">
           <span className="grow"><b>{x.person}</b> <span className="muted small">· {g.title}</span></span>
           <span className={`due-when ${dueText(x).c}`} style={{ marginTop: 0 }}>{dueText(x).t}</span>
-          <b className="num pos">{inr(x.amount)}</b>
+          <b className="num pos">{inr(recvState(x).remaining)}</b>
         </div>
       )))}
       {groups.every((g) => g.settled) && <p className="muted small" style={{ margin: 0 }}>Everyone has paid you back ✓</p>}

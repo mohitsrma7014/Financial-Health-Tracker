@@ -539,3 +539,17 @@ ul.plain { padding-left: 16px; margin: 6px 0 0; line-height: 1.7; }
 .modal-backdrop { grid-template-columns: minmax(0, 1fr); }
 .modal { justify-self: center; min-width: 0; }
 .modal .seg { max-width: 100%; flex-wrap: wrap; }
+
+.share-block { border-bottom: 1px solid var(--line); }
+.share-block:last-child { border-bottom: 0; }
+.share-block .share-row { border-bottom: 0; }
+.share-block.is-paid .item-title, .share-block.is-paid .share-row b { color: var(--muted); text-decoration: line-through; }
+.receipts { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 0 0 8px 32px; }
+.receipts .progress { width: 90px; margin: 0; height: 6px; }
+.pay-check.part { border-color: var(--green); background: linear-gradient(135deg, var(--green-soft) 50%, var(--surface) 50%); }
+@media (max-width: 820px) {
+  .share-row { flex-wrap: wrap; row-gap: 2px; }
+  .share-row > .grow { flex: 1 1 0; min-width: 90px; }
+  .share-row > .due-when { order: 10; flex-basis: 100%; padding-left: 32px; }
+  .receipts { padding-left: 32px; }
+}

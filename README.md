@@ -42,7 +42,7 @@ Track money other people owe you:
 - **I lent money**: who, how much, and a **take-back date**.
 - **I paid for a group**: enter the total and the people. Split **equally** or with **custom amounts**, with you included in the split or not. Each person's share is worked out and tracked separately, and your own share can be added to your expenses automatically.
 
-Each person gets a **received ✓** tick. **Who owes you** totals everything per person (with overdue amounts) and has a one-tap **WhatsApp reminder** listing what they owe, plus **All received**. Take-back dates appear in **Dues** as "Collect from …". Money going out and coming back is included in the forecast, and money owed to you counts towards your net worth. Splits can be linked to an Event, where they show as "To collect for this event". Data lives in the `Receivables` tab, one row per person.
+Each person gets a **received ✓** tick for full payment. For **part payments**, use **+ Part** on a share (e.g. ₹500 of ₹1,500), or **Got money** on a person to record an amount that fills their oldest shares first. Each share shows a progress bar and a payment history, with **Undo last** for mistakes. **Who owes you** totals everything per person (with overdue amounts) and has a one-tap **WhatsApp reminder** listing what they owe, plus **All received**. Take-back dates appear in **Dues** as "Collect from …". Money going out and coming back is included in the forecast, and money owed to you counts towards your net worth. Splits can be linked to an Event, where they show as "To collect for this event". Data lives in the `Receivables` tab, one row per person.
 
 ## Safety
 

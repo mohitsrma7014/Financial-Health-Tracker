@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react'
 import { Check, Landmark, Receipt, Sparkles, HandCoins, ArrowDownLeft, BellRing, AlertTriangle, CalendarClock, CheckCircle2 } from 'lucide-react'
 import { useData } from '../context/DataContext.jsx'
 import { usePrefs } from '../lib/prefs.jsx'
-import { dues, monthItems, monthIdx, paymentId } from '../lib/finance.js'
+import { dues, monthItems, monthIdx, paymentId, recvState, addReceipt, undoLastReceipt } from '../lib/finance.js'
 import { inr, inrShort, fmtDate } from '../lib/format.js'
 import { Card, Stat, Empty, Badge, DateChip } from './UI.jsx'
 
@@ -49,7 +49,7 @@ export function DueRow({ d }) {
   const toggle = () => {
     if (!once()) return
     if (d.kind === 'payback') return save('OneTime', { ...d.row, repaid: d.paid ? 'No' : 'Yes', repaidOn: d.paid ? '' : todayIso() })
-    if (d.kind === 'collect') return save('Receivables', { ...d.row, received: d.paid ? 'No' : 'Yes', receivedOn: d.paid ? '' : todayIso() })
+    if (d.kind === 'collect') return save('Receivables', d.paid ? undoLastReceipt(d.row) : addReceipt(d.row, recvState(d.row).remaining, todayIso()))
     if (d.paid) return remove('Payments', d.payId)
     save('Payments', {
       id: d.payId, sheet: d.sheet, itemId: d.id, name: d.name, dueDate: iso(d.date), amount: Math.round(d.amount), paidOn: todayIso(),
